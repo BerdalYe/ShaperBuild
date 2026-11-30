@@ -5,6 +5,9 @@ import * as THREE from 'three';
 const DEG = Math.PI / 180;
 const Z = new THREE.Vector3(0, 0, 1);
 const X = new THREE.Vector3(1, 0, 0);
+// Closest zoom: the screen then shows about 0.3 mm, plenty for 0.01 mm
+// details. Closer than that only showed a blur and stopped the zoom dead.
+export const MIN_DIST = 0.5;
 
 export const VIEWS = {
   iso: { az: 35 * DEG, el: 28 * DEG },
@@ -27,6 +30,9 @@ export class CameraRig {
     this.el = VIEWS.iso.el;
     this.aspect = 1;
     this.anim = null;
+    // The model's bounding sphere (null with nothing in the scene); the
+    // viewport keeps it up to date.
+    this.sceneCenter = null;
     this.sceneRadius = 100;
     this.update();
   }
@@ -68,17 +74,19 @@ export class CameraRig {
       cam.quaternion.copy(q);
     }
     const r = Math.max(this.sceneRadius, 1);
+    // Far enough to see the whole model from wherever the camera is.
+    const reach = Math.max(this.dist, this.sceneCenter ? pos.distanceTo(this.sceneCenter) : 0) + r * 8 + 1000;
     this.persp.aspect = this.aspect;
     this.persp.near = Math.max(this.dist * 0.002, 0.01);
-    this.persp.far = this.dist + r * 8 + 1000;
+    this.persp.far = reach;
     this.persp.updateProjectionMatrix();
     const h = this.viewHeight / 2;
     this.ortho.left = -h * this.aspect;
     this.ortho.right = h * this.aspect;
     this.ortho.top = h;
     this.ortho.bottom = -h;
-    this.ortho.near = -(this.dist + r * 8 + 1000);
-    this.ortho.far = this.dist + r * 8 + 1000;
+    this.ortho.near = -reach;
+    this.ortho.far = reach;
     this.ortho.updateProjectionMatrix();
     for (const cam of [this.persp, this.ortho]) cam.updateMatrixWorld(true);
   }
@@ -116,12 +124,28 @@ export class CameraRig {
   zoom(factor, point) {
     this.stopAnim();
     const f = Math.max(0.2, Math.min(5, factor));
-    const newDist = Math.max(0.05, Math.min(1e6, this.dist * f));
+    const newDist = Math.max(Math.min(MIN_DIST, this.dist), Math.min(1e6, this.dist * f));
     const k = newDist / this.dist;
     // Scaling the camera about `point` keeps that point fixed on screen.
+    const old = this.target.clone();
     if (point) this.target.sub(point).multiplyScalar(k).add(point);
     this.dist = newDist;
+    this.keepNearModel(old);
     this.update();
+  }
+
+  // Zooming at empty space must not lose the model: the point the camera
+  // looks at stays within half a screen of the model, so zooming out at
+  // one spot and back in at another can't fly off into nothing. A view
+  // that was panned further away comes back over a few steps, not at once.
+  keepNearModel(old) {
+    const c = this.sceneCenter;
+    if (!c) return;
+    const reach = this.sceneRadius + this.viewHeight * 0.5;
+    const d = this.target.distanceTo(c);
+    if (d <= reach) return;
+    const allowed = Math.max(reach, old.distanceTo(c) * 0.85);
+    if (d > allowed) this.target.sub(c).multiplyScalar(allowed / d).add(c);
   }
 
   // Animate to a new view. view: { az, el, target?, dist? }

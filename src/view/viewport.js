@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { StudioEnvironment } from './studio.js';
-import { CameraRig, VIEWS } from './camera.js';
+import { CameraRig, VIEWS, MIN_DIST } from './camera.js';
 import { Grid } from './grid.js';
 import { PickRegistry, Picker } from './pick.js';
 import { BodyView } from './bodyview.js';
@@ -205,10 +205,12 @@ export class Viewport extends Emitter {
 
   updateSceneRadius() {
     const box = this.contentBox();
-    if (!box.isEmpty()) {
-      const s = box.getBoundingSphere(new THREE.Sphere());
-      this.rig.sceneRadius = s.radius + s.center.length();
-    }
+    const s = box.isEmpty() ? null : box.getBoundingSphere(new THREE.Sphere());
+    const rig = this.rig;
+    if (s ? rig.sceneCenter?.equals(s.center) && rig.sceneRadius === s.radius : !rig.sceneCenter) return;
+    rig.sceneCenter = s && s.center;
+    if (s) rig.sceneRadius = s.radius;
+    rig.update(); // the clipping distances follow the model
   }
 
   contentBox({ visibleOnly = true } = {}) {
@@ -674,7 +676,7 @@ export class Viewport extends Emitter {
   stepZoom(factor) {
     const r = this.rig;
     const base = r.anim ? r.anim.to : r;
-    r.animateTo({ az: base.az, el: base.el, target: base.target, dist: Math.max(0.05, base.dist * factor) }, 160);
+    r.animateTo({ az: base.az, el: base.el, target: base.target, dist: Math.max(Math.min(MIN_DIST, base.dist), base.dist * factor) }, 160);
     this.requestRender();
     this.emit('nav', 'zoom');
   }
