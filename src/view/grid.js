@@ -124,7 +124,7 @@ export class Grid {
     const size = Math.max(rig.dist, 1) * 12;
     const px = rig.pixelSize(rig.target, viewportHeight);
     // A locked grid keeps its size at every zoom.
-    this.step = this.locked > 0 ? this.locked : niceStep((px * 14) / unitFactor) * unitFactor;
+    this.step = this.locked > 0 ? this.locked : Math.max(0.01, niceStep((px * 14) / unitFactor)) * unitFactor;
     const u = this.material.uniforms;
     u.uStep.value = this.step;
     u.uFade.value = Math.max(rig.dist, 1) * 3.2;
