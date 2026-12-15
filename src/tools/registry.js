@@ -89,7 +89,7 @@ export const TOOL_SECTIONS = [
     tools: [
       def('measure', 'Measure', 'measure', MeasureTool, { key: 'K', keywords: 'distance size length area volume angle inspect', desc: 'Lengths, areas, volumes, distances and angles.' }),
       def('section', 'Section view', 'section', SectionTool, { key: 'X', short: 'Section', keywords: 'cut clip inside cross', desc: 'Cut through the design to look inside.' }),
-      { id: 'convert', label: 'Mesh → Solid', keywords: 'stl obj convert editable', icon: 'convert', action: (app) => app.cmd.convertToSolid(), desc: 'Turn selected STL/OBJ meshes into editable solids.' },
+      { id: 'convert', label: 'Mesh → Solid', keywords: 'stl obj 3mf mesh meshes convert editable solid body bodies make turn into', icon: 'convert', action: (app) => app.cmd.convertToSolid(), desc: 'Turn STL, OBJ or 3MF meshes into solid bodies you can edit. Big meshes are simplified first.' },
     ],
   },
 ];

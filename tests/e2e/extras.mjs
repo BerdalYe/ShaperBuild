@@ -136,6 +136,46 @@ try {
   assert.equal(left.length, 1);
   assert.ok(Math.abs(left[0] - (60 * 40 * 20 - Math.PI * 100 * 20)) < 1, `a box with a hole: ${left[0]}`);
 
+  step('a mesh becomes a solid body: offered on import, from a tool that needs a solid, and found by searching');
+  await A(async () => {
+    const a = window.__shaper;
+    a.doc.markSaved();
+    await a.files.newDesign();
+    a.home.hide();
+  });
+  // An STL of a 30 x 20 x 10 block, made by the app itself.
+  const stl = await A(async () => {
+    const a = window.__shaper;
+    const r = await a.kernel.call('primitive', { type: 'box', params: { width: 30, depth: 20, height: 10 } });
+    const { parts } = await a.kernel.call('exportMeshes', { ids: [r.bodies[0].id] });
+    const { writeSTL } = await import('./core/formats.js');
+    return [...writeSTL(parts, { binary: true })];
+  });
+  await A(async (bytes) => window.__shaper.files.openData('block.stl', new Uint8Array(bytes), null), stl);
+  await idle();
+  assert.equal(await A(() => window.__shaper.doc.bodies.at(-1).kind), 'mesh');
+  const offer = win.locator('.toast .toast-action', { hasText: 'Convert to solid' });
+  assert.equal(await offer.count(), 1, 'the import message offers to convert');
+  // Fillet needs edges, which a mesh has none of: clicking it says why and offers the fix.
+  await A(() => document.querySelectorAll('.toast').forEach((el) => el.remove()));
+  await A(() => window.__shaper.tools.activate('fillet'));
+  await win.mouse.click(...(await at([0, 0, 10])));
+  await win.waitForSelector('.toast:has-text("is a mesh")');
+  await win.locator('.toast .toast-action', { hasText: 'Convert to solid' }).click();
+  await win.waitForFunction(() => window.__shaper.doc.bodies.at(-1).kind === 'solid', null, { timeout: 30000 });
+  await idle();
+  assert.equal(await A(() => window.__shaper.tools.activeId), 'fillet', 'still in the Fillet tool, ready to pick edges');
+  await win.keyboard.press('Escape');
+  // Searching in your own words finds it.
+  for (const words of ['body', 'make solid']) {
+    await win.keyboard.press('Control+k');
+    await win.keyboard.type(words);
+    await win.waitForTimeout(200);
+    const found = await win.locator('.ts-results').innerText();
+    assert.ok(/Mesh → Solid/.test(found), `"${words}" finds Mesh → Solid: ${found.slice(0, 200)}`);
+    await win.keyboard.press('Escape');
+  }
+
   step('the drop hint shows only for files from outside, and never stays behind');
   const hintAfter = (kind) =>
     win.evaluate((kind) => {

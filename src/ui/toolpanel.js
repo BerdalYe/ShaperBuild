@@ -44,7 +44,7 @@ export class ToolPanel {
   update(patch = {}) {
     if (!this.spec) return;
     if (patch.fields) this.spec.fields = patch.fields;
-    for (const k of ['hint', 'error', 'okEnabled', 'title']) if (k in patch) this.spec[k] = patch[k];
+    for (const k of ['hint', 'error', 'errorAction', 'okEnabled', 'title']) if (k in patch) this.spec[k] = patch[k];
     if (patch.values) {
       Object.assign(this.values, patch.values);
       for (const f of this.spec.fields) if (f.key in patch.values) f.value = patch.values[f.key];
@@ -112,6 +112,7 @@ export class ToolPanel {
       body.append(this.field(f));
     }
     if (s.error) body.append(h('div.tp-error', { text: s.error }));
+    if (s.error && s.errorAction) body.append(h('button.btn.tp-error-fix', { text: s.errorAction.label, onClick: () => s.errorAction.run() }));
     this.el.append(head, body);
     if (s.onOk || s.buttons) {
       const foot = h('div.tp-foot');

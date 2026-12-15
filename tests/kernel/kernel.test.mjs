@@ -254,6 +254,24 @@ test('STL import, mesh booleans and conversion to a solid', () => {
   assert.ok(volume(fil.bodies[0].id) < 1000);
 });
 
+test('a big mesh is simplified before it becomes a solid; one with holes says why not', () => {
+  // A fine sphere (16 200 triangles), as a downloaded STL would be.
+  const m = k.mf.Manifold.sphere(20, 180).getMesh();
+  const sphere = k.importMesh({ positions: Float32Array.from(m.vertProperties), indices: Uint32Array.from(m.triVerts) }).bodies[0].id;
+  const res = k.meshToSolid({ id: sphere, simplifyTo: 5000 });
+  assert.equal(res.bodies[0].mesh.kind, 'solid');
+  assert.equal(res.simplified.from, 16200);
+  assert.ok(res.simplified.to <= 5000, `${res.simplified.to} triangles`);
+  assert.ok(res.simplified.tolerance < 0.5, `moved at most ${res.simplified.tolerance} mm`);
+  near(volume(res.bodies[0].id), (4 / 3) * Math.PI * 20 ** 3, 0.01 * (4 / 3) * Math.PI * 20 ** 3);
+  // A small mesh is left as it is.
+  const box = k.importMesh(parseSTL(writeSTL(k.exportMeshes({ ids: [makeBox(10, 10, 10)] }).parts, { binary: true }).buffer)).bodies[0].id;
+  assert.equal(k.meshToSolid({ id: box, simplifyTo: 5000 }).simplified, null);
+  // An open mesh can't be simplified.
+  const open = k.importMesh({ positions: Float32Array.from(m.vertProperties), indices: Uint32Array.from(m.triVerts).slice(0, -3 * 50) }).bodies[0].id;
+  assert.throws(() => k.meshToSolid({ id: open, simplifyTo: 5000 }), /has holes/);
+});
+
 test('print meshes are welded, closed and report size and volume', () => {
   const box = makeBox(10, 20, 30);
   const cyl = k.primitive({ type: 'cylinder', params: { radius: 5, height: 10 } }).bodies[0].id;
