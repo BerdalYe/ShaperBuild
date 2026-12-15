@@ -626,7 +626,12 @@ export class Viewport extends Emitter {
         if (z && now - z.t < 250 && Math.abs(z.x - x) < 3 && Math.abs(z.y - y) < 3) point = z.point;
         else point = this.raycastAny(x, y) || this.pointOnTargetPlane(x, y);
         this.zoomCache = { t: now, x, y, point };
-        this.rig.zoom(factor, point);
+        // Mouse notches (big steps) glide; trackpads already send small ones.
+        if (!pinch && (e.deltaMode !== 0 || Math.abs(delta) >= 50)) this.rig.zoomSmooth(factor, point);
+        else {
+          this.rig.finishGlide();
+          this.rig.zoom(factor, point);
+        }
         this.requestRender();
         this.emit('nav', 'zoom');
       },

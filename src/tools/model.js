@@ -626,22 +626,45 @@ export class UnionTool extends OpTool {
 
 class TargetToolBoolean extends OpTool {
   inputs() {
-    return [bodySlot('targets', 'Keep'), bodySlot('tools', this.toolLabel)];
+    // Names, not "1 body", so it is plain which body is kept.
+    const summary = (items) => (items.length <= 2 ? items.map((it) => this.app.doc.body(it.bodyId)?.name || '?').join(', ') : tn(items.length, '1 body', '{n} bodies'));
+    return [bodySlot('targets', 'Keep', { summary }), bodySlot('tools', this.toolLabel, { summary })];
   }
 
   params() {
+    const swap = this.slots?.[0].items.length && this.slots[1].items.length;
     return [
+      ...(swap ? [{ type: 'button', label: 'Swap: keep the other bodies', action: () => this.swap() }] : []),
       { type: 'toggle', key: 'keepTargets', label: 'Keep the bodies it changes', value: this.values?.keepTargets ?? false },
       { type: 'toggle', key: 'keepTools', label: this.keepLabel, value: this.values?.keepTools ?? false },
     ];
   }
 
+  // Turn it round: keep what was cut away, cut with what was kept.
+  swap() {
+    const [a, b] = this.slots;
+    [a.items, b.items] = [b.items, a.items];
+    this.render();
+    this.schedule();
+  }
+
   fillFromSelection() {
-    // First selected body is the target, the rest are tools.
+    // The first selected body is the target, the rest are tools; a subtract
+    // keeps the biggest one, as a cut is nearly always a small body making a
+    // hole in a big one (picking the cylinder before the box is easy).
     const bodies = [];
     for (const it of this.app.selection.list) {
       const id = it.bodyId;
       if (id && (it.kind === 'body' || it.kind === 'face') && !bodies.includes(id)) bodies.push(id);
+    }
+    if (this.keepBiggest && bodies.length > 1) {
+      const size = (id) => {
+        const b = this.app.bodyMesh(id)?.bbox;
+        return b ? b.max.reduce((v, x, i) => v * Math.max(x - b.min[i], 1e-9), 1) : 0;
+      };
+      const big = bodies.reduce((best, id) => (size(id) > size(best) * 1.0001 ? id : best), bodies[0]);
+      bodies.splice(bodies.indexOf(big), 1);
+      bodies.unshift(big);
     }
     if (bodies.length) this.slots[0].items = [{ kind: 'body', bodyId: bodies[0] }];
     if (bodies.length > 1) this.slots[1].items = bodies.slice(1).map((bodyId) => ({ kind: 'body', bodyId }));
@@ -666,8 +689,11 @@ export class SubtractTool extends TargetToolBoolean {
   get keepLabel() {
     return 'Keep the bodies used to cut';
   }
+  get keepBiggest() {
+    return true;
+  }
   hint() {
-    return 'Cut the second set of bodies out of the first.';
+    return 'The Remove bodies cut into the Keep bodies. The biggest selected body is kept; Swap turns it round.';
   }
 }
 

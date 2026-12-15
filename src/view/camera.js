@@ -99,6 +99,7 @@ export class CameraRig {
   }
 
   orbit(dx, dy, pivot) {
+    this.finishGlide();
     this.stopAnim();
     const oldQ = this.quaternion;
     this.az -= dx * 0.008;
@@ -111,6 +112,7 @@ export class CameraRig {
   }
 
   pan(dx, dy, viewportHeight, at) {
+    this.finishGlide();
     this.stopAnim();
     const s = this.pixelSize(at || this.target, viewportHeight);
     const q = this.quaternion;
@@ -148,8 +150,38 @@ export class CameraRig {
     if (d > allowed) this.target.sub(c).multiplyScalar(allowed / d).add(c);
   }
 
+  // A mouse-wheel notch glides over about a tenth of a second instead of
+  // jumping in one frame; tick() plays it out. Notches add up, and the rest
+  // of the glide follows the pointer.
+  zoomSmooth(factor, point) {
+    const log = (this.glide?.log || 0) + Math.log(factor);
+    this.glide = { log, point, t: this.glide?.t ?? performance.now() };
+  }
+
+  // Apply what is left of a gliding zoom at once.
+  finishGlide() {
+    const g = this.glide;
+    if (!g) return;
+    this.glide = null;
+    this.zoom(Math.exp(g.log), g.point);
+  }
+
+  stepGlide(now) {
+    const g = this.glide;
+    if (!g) return false;
+    const a = 1 - Math.exp(-Math.max(0, now - g.t) / 40);
+    g.t = now;
+    let step = g.log * a;
+    if (Math.abs(g.log - step) < 2e-3) step = g.log;
+    g.log -= step;
+    if (g.log === 0) this.glide = null;
+    this.zoom(Math.exp(step), g.point);
+    return true;
+  }
+
   // Animate to a new view. view: { az, el, target?, dist? }
   animateTo(view, ms = 350) {
+    this.glide = null;
     const from = { az: this.az, el: this.el, target: this.target.clone(), dist: this.dist };
     let toAz = view.az ?? this.az;
     // Rotate the short way round.
@@ -165,7 +197,8 @@ export class CameraRig {
 
   // Advance the animation; returns true while animating.
   tick(now) {
-    if (!this.anim) return false;
+    const gliding = this.stepGlide(now);
+    if (!this.anim) return gliding;
     const { from, to, t0, ms } = this.anim;
     let t = Math.min(1, (now - t0) / ms);
     t = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -207,6 +240,7 @@ export class CameraRig {
 
   fromJSON(j) {
     if (!j) return;
+    this.glide = null;
     this.az = j.az;
     this.el = j.el;
     this.dist = j.dist;
