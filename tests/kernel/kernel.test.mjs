@@ -254,6 +254,28 @@ test('STL import, mesh booleans and conversion to a solid', () => {
   assert.ok(volume(fil.bodies[0].id) < 1000);
 });
 
+test('a big mesh is simplified before it becomes a solid; one with holes says why not', () => {
+  // A 30 x 20 x 10 block cut into 4 800 triangles, like a finely exported
+  // STL. Kept quick so this test doesn't slow the timing tests beside it.
+  const m = k.mf.Manifold.cube([30, 20, 10]).refine(20).getMesh();
+  const tris = m.triVerts.length / 3;
+  assert.ok(tris > 3000);
+  const block = k.importMesh({ positions: Float32Array.from(m.vertProperties), indices: Uint32Array.from(m.triVerts) }).bodies[0].id;
+  const res = k.meshToSolid({ id: block, simplifyTo: 1000 });
+  assert.equal(res.bodies[0].mesh.kind, 'solid');
+  assert.equal(res.simplified.from, tris);
+  assert.ok(res.simplified.to <= 1000, `${res.simplified.to} triangles`);
+  assert.ok(res.simplified.tolerance < 0.1, `moved at most ${res.simplified.tolerance} mm`);
+  assert.equal(res.bodies[0].mesh.faceInfo.length, 6, 'the flat sides come back as 6 faces');
+  near(volume(res.bodies[0].id), 6000);
+  // A small mesh is left as it is.
+  const box = k.importMesh(parseSTL(writeSTL(k.exportMeshes({ ids: [makeBox(10, 10, 10)] }).parts, { binary: true }).buffer)).bodies[0].id;
+  assert.equal(k.meshToSolid({ id: box, simplifyTo: 1000 }).simplified, null);
+  // An open mesh can't be simplified.
+  const open = k.importMesh({ positions: Float32Array.from(m.vertProperties), indices: Uint32Array.from(m.triVerts).slice(0, -3 * 50) }).bodies[0].id;
+  assert.throws(() => k.meshToSolid({ id: open, simplifyTo: 1000 }), /has holes/);
+});
+
 test('print meshes are welded, closed and report size and volume', () => {
   const box = makeBox(10, 20, 30);
   const cyl = k.primitive({ type: 'cylinder', params: { radius: 5, height: 10 } }).bodies[0].id;

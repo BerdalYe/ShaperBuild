@@ -2024,18 +2024,41 @@ export class Kernel {
 
   // Turn a triangle mesh into an editable solid. Coplanar triangles are
   // merged into single faces so flat areas can be pushed, pulled and filleted.
-  meshToSolid({ id, maxTriangles = 60000 }) {
+  // `simplifyTo`: a mesh with more triangles is first simplified to about
+  // that many (a closed mesh only), changing its shape by as little as
+  // needed. Turning each triangle into a face is slow (about 0.4 ms each)
+  // and fails on very big meshes.
+  meshToSolid({ id, maxTriangles = 60000, simplifyTo = 0 }) {
     const oc = this.oc;
     const e = this.get(id);
     if (e.kind !== 'mesh') throw new Error('Select a mesh body');
-    const tris = e.indices.length / 3;
+    let { positions, indices } = e;
+    let simplified = null;
+    if (simplifyTo && indices.length / 3 > simplifyTo) {
+      const man = this.manifoldOf(id, true);
+      if (!man) throw new Error('This mesh has holes, so it cannot be simplified to turn it into a solid. Repair it in a mesh tool first.');
+      const bb = meshBBox(positions);
+      const size = Math.hypot(bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], bb.max[2] - bb.min[2]);
+      for (const f of [1e-4, 3e-4, 1e-3, 3e-3, 1e-2]) {
+        const s = man.simplify(size * f);
+        const m = s.getMesh();
+        s.delete();
+        if (m.triVerts.length / 3 > simplifyTo) continue;
+        positions = Float32Array.from(m.vertProperties);
+        indices = Uint32Array.from(m.triVerts);
+        simplified = { from: e.indices.length / 3, to: indices.length / 3, tolerance: size * f };
+        break;
+      }
+      if (!simplified) throw new Error('This mesh is too detailed to turn into a solid. It can still be moved, scaled, combined and cut as a mesh.');
+    }
+    const tris = indices.length / 3;
     if (tris > maxTriangles) {
       throw new Error(`This mesh has ${tris.toLocaleString('en-US')} triangles. Converting more than ${maxTriangles.toLocaleString('en-US')} would be very slow; reduce it in a mesh tool first.`);
     }
     const shape = this.guard('Convert to solid', () => {
       const r = this.scope();
       try {
-        const stl = writeBinarySTL(e.positions, e.indices);
+        const stl = writeBinarySTL(positions, indices);
         const file = `/mesh_${Date.now()}.stl`;
         oc.FS.writeFile(file, stl);
         const reader = r(new oc.StlAPI_Reader());
@@ -2043,7 +2066,7 @@ export class Kernel {
         const ok = reader.Read(comp, file);
         oc.FS.unlink(file);
         if (!ok) throw new Error('could not read triangles');
-        const bb = meshBBox(e.positions);
+        const bb = meshBBox(positions);
         const size = Math.hypot(bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], bb.max[2] - bb.min[2]);
         const sew = r(new oc.BRepBuilderAPI_Sewing(Math.max(1e-6, size * 1e-6), true, true, true, false));
         sew.Add(comp);
@@ -2067,7 +2090,7 @@ export class Kernel {
       }
     });
     const nid = this.addSolid(shape);
-    return this.result([{ id: nid, replaces: id }]);
+    return { ...this.result([{ id: nid, replaces: id }]), simplified };
   }
 
   // ---- measuring ---------------------------------------------------------

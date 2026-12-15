@@ -700,33 +700,41 @@ export class Commands {
     this.app.selection.set(sel);
   }
 
+  // Big meshes are simplified to about SIMPLIFY_TO triangles first: turning
+  // every triangle into a face is slow and fails on very big meshes.
   async convertToSolid(ids) {
     const app = this.app;
+    const SIMPLIFY_TO = 20000;
     ids = ids || this.selectedBodyIds().filter((id) => this.doc.body(id)?.kind === 'mesh');
     if (!ids.length) {
       const meshes = this.doc.bodies.filter((b) => b.kind === 'mesh');
       if (meshes.length === 1) ids = [meshes[0].id];
       else return toast(meshes.length ? 'Select the mesh bodies to convert' : 'There are no mesh bodies. Import an STL, OBJ or 3MF file first.');
     }
+    let done = 0;
     for (const id of ids) {
       const b = this.doc.body(id);
+      if (b?.kind !== 'mesh') continue;
       const m = app.meshCache.get(b.shapeId);
       const tris = m?.triangles || 0;
-      if (tris > 20000) {
-        const ok = await confirmDialog('Convert large mesh?', t('"{name}" has {n} triangles. Converting can take a while and the solid will have many faces. Continue?', { name: b.name, n: tris.toLocaleString() }), { ok: 'Convert' });
+      if (tris > SIMPLIFY_TO) {
+        const ok = await confirmDialog('Convert large mesh?', t('"{name}" has {n} triangles. It is first simplified to about {m} (the shape changes by a hair at most), then turned into a solid. This can take up to half a minute.', { name: b.name, n: tris.toLocaleString(), m: SIMPLIFY_TO.toLocaleString() }), { ok: 'Convert' });
         if (!ok) continue;
       }
       try {
         app.busy(true, t('Converting {name}…', { name: b.name }));
-        const res = await app.kernel.call('meshToSolid', { id: b.shapeId });
+        const res = await app.kernel.call('meshToSolid', { id: b.shapeId, simplifyTo: SIMPLIFY_TO });
         this.applyResult('Convert to solid', res);
-        toast(t('{name} is now a solid body', { name: b.name }), { type: 'ok' });
+        done++;
+        const s = res.simplified;
+        toast(s ? t('{name} is now a solid body (simplified from {a} to {b} triangles)', { name: b.name, a: s.from.toLocaleString(), b: s.to.toLocaleString() }) : t('{name} is now a solid body', { name: b.name }), { type: 'ok', ms: 4000 });
       } catch (err) {
-        toast(err.message, { type: 'error', ms: 6000 });
+        toast(t(err.message), { type: 'error', ms: 7000 });
       } finally {
         app.busy(false);
       }
     }
+    return done;
   }
 
   exportBodies(ids, format) {

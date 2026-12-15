@@ -1181,6 +1181,10 @@ body.resizing-panel .items-panel {
   font-size: 12px;
 }
 
+.tp-error-fix {
+  align-self: flex-start;
+}
+
 /* Context bar: suggestions for the current selection. */
 .context-bar {
   position: absolute;

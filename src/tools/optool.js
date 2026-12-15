@@ -100,6 +100,7 @@ export class OpTool extends Tool {
       hint: this.hint ? this.hint() : this.def.panelHint || '',
       fields: [...this.slotFields(), ...this.params()],
       error: this.error,
+      errorAction: this.errorAction(),
       onChange: (k, v) => {
         this.values[k] = v;
         this.onParam?.(k, v);
@@ -148,10 +149,12 @@ export class OpTool extends Tool {
       return;
     }
     const slot = this.slots[this.active];
-    if (!slot || !hit) return;
+    if (!slot) return;
+    // A mesh has no edges or faces to pick: say so instead of doing nothing.
+    if (!hit) return this.meshHint(e.pick(['face', 'body']));
     const item = this.accept(slot, this.app.selectionItem(hit));
     if (!item) {
-      if (slot.reject) toast(slot.reject, { type: 'error' });
+      if (!this.meshHint(hit) && slot.reject) toast(slot.reject, { type: 'error' });
       return;
     }
     const k = itemKey(item);
@@ -166,6 +169,23 @@ export class OpTool extends Tool {
     }
     this.render();
     this.schedule();
+  }
+
+  // Clicked a mesh this tool can't use: offer to make it a solid body.
+  meshHint(hit) {
+    const b = hit?.bodyId && this.app.doc.body(hit.bodyId);
+    if (b?.kind !== 'mesh') return false;
+    toast(t('"{name}" is a mesh. Make it a solid body to use {tool} on it.', { name: b.name, tool: t(this.def.label) }), {
+      type: 'error',
+      ms: 8000,
+      action: {
+        label: t('Convert to solid'),
+        run: async () => {
+          if ((await this.app.cmd.convertToSolid([b.id])) && this.app.tools.active === this) this.render();
+        },
+      },
+    });
+    return true;
   }
 
   onPointerUp(e) {
@@ -231,7 +251,24 @@ export class OpTool extends Tool {
   setError(msg) {
     if (msg === this.error) return;
     this.error = msg;
-    this.app.panel.update({ error: msg });
+    this.app.panel.update({ error: msg, errorAction: this.errorAction() });
+  }
+
+  // A tool that needs solids, given a mesh: offer to convert it right here.
+  errorAction() {
+    if (!this.error || !/Convert the mesh to a solid/.test(this.error)) return null;
+    const ids = [...new Set(this.slots.flatMap((s) => s.items.map((it) => it.bodyId)).filter((id) => this.app.doc.body(id)?.kind === 'mesh'))];
+    if (!ids.length) return null;
+    return {
+      label: 'Convert to solid',
+      run: async () => {
+        await this.app.cmd.convertToSolid(ids);
+        if (this.app.tools.active !== this) return;
+        this.error = null;
+        this.render();
+        this.schedule();
+      },
+    };
   }
 
   showPreview(result, key) {

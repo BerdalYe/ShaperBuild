@@ -310,7 +310,13 @@ export class FileOps {
       const tris = result.bodies.reduce((s, b) => s + (b.mesh.triangles || 0), 0);
       if (meshInfo) {
         const leaky = result.bodies.some((b) => b.mesh.kind === 'mesh' && !b.mesh.watertight);
-        toast(t('Imported {name} · {n} triangles', { name, n: tris.toLocaleString() }) + (leaky ? ` · ${t('mesh is not watertight (booleans unavailable)')}` : ''), { type: leaky ? 'info' : 'ok', ms: 4200 });
+        // A mesh can't be filleted or pushed: offer to make it a solid body.
+        const meshIds = created.filter((id, i) => result.bodies[i]?.mesh.kind === 'mesh');
+        toast(t('Imported {name} · {n} triangles', { name, n: tris.toLocaleString() }) + (leaky ? ` · ${t('mesh is not watertight (booleans unavailable)')}` : ''), {
+          type: leaky ? 'info' : 'ok',
+          ms: leaky ? 4200 : 9000,
+          action: leaky ? null : { label: t('Convert to solid'), run: () => app.cmd.convertToSolid(meshIds) },
+        });
       } else toast(tn(result.bodies.length, 'Imported {name} · 1 solid body', 'Imported {name} · {n} solid bodies', { name }), { type: 'ok' });
       this.warnUnits(result);
       setTimeout(() => app.vp.fit(), 50);
