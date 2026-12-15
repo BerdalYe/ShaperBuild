@@ -98,14 +98,14 @@ export const LESSONS = [
       },
       {
         title: 'Select both bodies',
-        text: 'Double-click the <b>box</b> first, then double-click the <b>cylinder</b>. Clicking adds to the selection.',
+        text: 'Double-click the <b>box</b>, then double-click the <b>cylinder</b>. Clicking adds to the selection.',
         place: 'top',
         enter: () => tut.app.selection.clear(),
         done: () => new Set(tut.app.selection.list.filter((it) => it.kind === 'body').map((it) => it.bodyId)).size >= 2,
       },
       {
         title: 'Cut the hole',
-        text: 'Click <b>Subtract</b> in the bar at the bottom. The first body you picked is kept; the others cut into it. Press <kbd>Enter</kbd> to finish.',
+        text: 'Click <b>Subtract</b> in the bar at the bottom. The box is kept and the cylinder cuts a hole in it (<b>Swap</b> in the panel turns that round). Press <kbd>Enter</kbd> to finish.',
         target: tut.ctx('Subtract'),
         place: 'top',
         done: () => tut.did('Subtract'),
