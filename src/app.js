@@ -1606,26 +1606,42 @@ export class App {
   // ---- drag & drop -----------------------------------------------------------
 
   setupDrop() {
+    // The hint shows only while files from outside are dragged over the
+    // window. Windows does not always say when such a drag leaves or is
+    // cancelled, so the hint also goes once the drag stops passing over.
     let hint = null;
+    let timer = 0;
+    let inside = false; // a drag that started in the app (a picture, a list row)
+    const end = () => {
+      clearTimeout(timer);
+      hint?.remove();
+      hint = null;
+    };
     window.addEventListener('dragover', (e) => {
       e.preventDefault();
+      if (inside || !e.dataTransfer?.types?.includes('Files')) return;
       if (!hint) {
         hint = document.createElement('div');
         hint.className = 'drop-hint';
         hint.textContent = t('Drop STL, OBJ, 3MF, STEP, DXF or ShaperBuild files to open them');
         document.body.append(hint);
       }
+      clearTimeout(timer);
+      timer = setTimeout(end, 1000);
     });
-    const end = () => {
-      hint?.remove();
-      hint = null;
-    };
     window.addEventListener('dragleave', (e) => {
       if (!e.relatedTarget) end();
     });
+    window.addEventListener('dragstart', () => (inside = true));
+    window.addEventListener('dragend', () => {
+      inside = false;
+      end();
+    });
+    window.addEventListener('blur', end);
     window.addEventListener('drop', async (e) => {
       e.preventDefault();
       end();
+      if (inside) return;
       const files = [...(e.dataTransfer?.files || [])];
       for (const f of files) {
         const data = new Uint8Array(await f.arrayBuffer());

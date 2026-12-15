@@ -93,6 +93,25 @@ try {
   assert.equal(b.width, 1200);
   assert.equal(b.height, 760);
 
+  step('the drop hint shows only for files from outside, and never stays behind');
+  const hintAfter = (kind) =>
+    win.evaluate((kind) => {
+      const fire = (type, files) => {
+        const dt = new DataTransfer();
+        if (files) dt.items.add(new File(['x'], 'part.stl'));
+        else dt.setData('text/plain', 'row');
+        window.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+      };
+      if (kind === 'inside') fire('dragstart', false);
+      fire('dragover', true);
+      const shown = !!document.querySelector('.drop-hint');
+      if (kind === 'inside') fire('dragend', false);
+      return shown;
+    }, kind);
+  assert.equal(await hintAfter('outside'), true, 'a file dragged in shows the hint');
+  await win.waitForFunction(() => !document.querySelector('.drop-hint'), null, { timeout: 3000 });
+  assert.equal(await hintAfter('inside'), false, 'dragging a picture inside the app does not');
+
   assert.deepEqual(errors, [], `renderer errors:\n${errors.join('\n')}`);
   console.log('\nextras: all steps passed');
 } catch (err) {

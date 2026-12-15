@@ -78,3 +78,32 @@ test('with nothing in the scene, zoom just follows the cursor', () => {
   for (let i = 0; i < 10; i++) r.zoom(1.16, p);
   assert.ok(r.target.x < -1000);
 });
+
+test('a wheel notch glides to the same view a jump would give', () => {
+  const a = rig();
+  const b = rig();
+  const p = new THREE.Vector3(5, -5, 20);
+  a.zoom(0.86, p);
+  a.zoom(0.86, p);
+  b.zoomSmooth(0.86, p);
+  b.zoomSmooth(0.86, p);
+  const t0 = b.glide.t;
+  assert.equal(b.tick(t0 + 16), true, 'still gliding after one frame');
+  assert.ok(b.dist > a.dist, 'part of the way there');
+  for (let f = 2; f < 30 && b.tick(t0 + 16 * f); f++);
+  assert.equal(b.glide, null, 'done within half a second');
+  assert.ok(Math.abs(b.dist - a.dist) < 1e-6);
+  assert.ok(b.target.distanceTo(a.target) < 1e-6);
+});
+
+test('orbiting during a glide finishes the zoom first; a view change drops it', () => {
+  const r = rig();
+  const d = r.dist;
+  r.zoomSmooth(0.5, null);
+  r.orbit(10, 0);
+  assert.equal(r.glide, null);
+  assert.ok(Math.abs(r.dist - d * 0.5) < 1e-6);
+  r.zoomSmooth(0.5, null);
+  r.animateTo({ az: 0, el: 0 });
+  assert.equal(r.glide, null);
+});
