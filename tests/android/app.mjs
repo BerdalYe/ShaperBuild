@@ -86,7 +86,10 @@ try {
   adb('logcat', '-c');
   const starts = Number(process.env.STARTS || 5);
   for (let i = 1; i <= starts; i++) {
+    // Android puts the old window away a second later, and would take an app
+    // that is already back along with it.
     shell(`pm clear ${APP}`);
+    await sleep(3000);
     const began = Date.now();
     shell(`am start -n ${APP}/.MainActivity`);
     await until('the app', () => shell(`pidof ${APP}`).trim());
@@ -148,6 +151,7 @@ try {
 
   step('the design is still there after the app was closed');
   shell(`am force-stop ${APP}`);
+  await sleep(3000);
   await start();
   assert.ok((await page(() => window.native.getRecent())).includes('device:/Try.shaperbuild'));
 
