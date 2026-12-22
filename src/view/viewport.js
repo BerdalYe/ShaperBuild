@@ -21,6 +21,8 @@ import { to3D } from '../core/plane.js';
 
 const PRIORITY = { handle: 0, spoint: 1, vertex: 1, curve: 2, edge: 2, axis: 2, region: 3, face: 4, body: 4, plane: 5, image: 5 };
 const RADIUS = { handle: 10, spoint: 9, vertex: 9, curve: 7, edge: 7, axis: 7, region: 1.5, face: 1.5, body: 1.5, plane: 1.5, image: 1.5 };
+// Fingers are less exact than a mouse: these can be picked from further away.
+const FINGER = { handle: 1.8, spoint: 1.5, vertex: 1.5, curve: 1.5, edge: 1.5, axis: 1.5 };
 
 // Default visualization light (the sun comes from the front left).
 export const LIGHTING = { rotation: 236, elevation: 57, intensity: 1, ground: true };
@@ -71,6 +73,7 @@ export class Viewport extends Emitter {
       requestRender: () => this.requestRender(),
     };
     this.picker = new Picker(renderer, 12);
+    this.fingerPicker = null; // looks around further (made when needed)
 
     // Lighting: soft environment plus a headlight that follows the camera.
     this.makeEnvironments();
@@ -510,13 +513,15 @@ export class Viewport extends Emitter {
     for (const v of this.axisViews.values()) v.pickGroup.visible = v.group.visible;
     for (const v of this.imageViews.values()) v.pickGroup.visible = v.group.visible;
     this.overlay.updateScreenSizes();
-    const found = this.picker.read(this.pickScene, this.camera, x, y, this.width, this.height, this.ctx.pickLineMaterials);
+    const finger = this.lastPointerType === 'touch';
+    const picker = finger ? (this.fingerPicker ||= new Picker(this.renderer, 18)) : this.picker;
+    const found = picker.read(this.pickScene, this.camera, x, y, this.width, this.height, this.ctx.pickLineMaterials);
     for (const [obj, vis] of toggled) obj.visible = vis;
     let best = null;
     for (const [id, d] of found) {
       const desc = this.ctx.registry.lookup(id);
       if (!desc || !want.has(desc.kind)) continue;
-      if (d > RADIUS[desc.kind]) continue;
+      if (d > RADIUS[desc.kind] * (finger ? FINGER[desc.kind] || 1 : 1)) continue;
       const pr = PRIORITY[desc.kind];
       if (!best || pr < best.pr || (pr === best.pr && d < best.d)) best = { desc, d, pr };
     }
@@ -620,7 +625,7 @@ export class Viewport extends Emitter {
     c.addEventListener('pointerup', end);
     c.addEventListener('pointercancel', end);
     c.addEventListener('pointerleave', () => this.emit('pointerleave'));
-    // A double tap is handled by touch.js (it looks at the face instead).
+    // A double tap is handled by touch.js.
     c.addEventListener('dblclick', (e) => this.lastPointerType !== 'touch' && this.emit('dblclick', this.event(e)));
     c.addEventListener('pointerdown', (e) => (this.lastPointerType = e.pointerType), true);
     c.addEventListener(

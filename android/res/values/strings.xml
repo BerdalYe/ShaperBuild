@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="open_label">Open in ShaperBuild</string>
+    <string name="share_title">Share</string>
+    <string name="old_webview">ShaperBuild needs a newer version of Android System WebView. Update it in the Play Store, then open ShaperBuild again.</string>
+    <string name="stopped">ShaperBuild stopped several times. The design may be too big for this device. Tap here to try again.</string>
+</resources>

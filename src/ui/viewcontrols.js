@@ -3,6 +3,7 @@ import { h, isMac } from './dom.js';
 import { icon } from './icons.js';
 import { attachTooltip, hideTooltip, showMenu, closeMenu, toast } from './overlays.js';
 import { t } from '../core/i18n.js';
+import { isTouch } from './layout.js';
 
 const DEG = Math.PI / 180;
 
@@ -159,9 +160,26 @@ export class NavHelp {
       this.close();
       app.tutorial.start();
     });
+    const head = h('div.nh-head', h('b', { text: 'Moving around' }), closeBtn);
+    if (isTouch()) {
+      this.el = h(
+        'div.nav-help',
+        head,
+        row('orbit', 'Orbit — turn the view', [['Drag with one finger', '']]),
+        row('pan', 'Pan — slide the view', [['Drag with two fingers', '']]),
+        row('zoomIn', 'Zoom — closer or further', [['Pinch', '']]),
+        row('select', 'Select', [['Tap', ''], ['Double-tap', 'a whole body']]),
+        row('more', 'More choices', [['Press and hold', '']]),
+        row('selectMore', 'Select with a box', [['Press and hold, then drag', '']]),
+        row('fit', 'Lost? Show everything', [['Fit button', ''], ['Double-tap beside the design', '']]),
+        h('div.nh-foot', tut),
+      );
+      document.getElementById('viewport').append(this.el);
+      return;
+    }
     this.el = h(
       'div.nav-help',
-      h('div.nh-head', h('b', { text: 'Moving around' }), closeBtn),
+      head,
       row('orbit', 'Orbit — turn the view', [
         ['Right-drag', 'mouse'],
         trackpad ? ['Two-finger swipe', 'trackpad'] : ['Two-finger click + drag', 'trackpad'],

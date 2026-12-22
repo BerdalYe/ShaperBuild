@@ -140,7 +140,8 @@ export class FileOps {
   async openPath(path, opts = {}) {
     try {
       const data = await this.native.readFile(path);
-      await this.openData(this.basename(path), data, path, opts);
+      // (A picked file can't be saved back to in a browser.)
+      await this.openData(this.basename(path), data, this.native.savesTo?.(path) === false ? null : path, opts);
     } catch (err) {
       toast(t('Could not open {name}: {error}', { name: this.basename(path), error: t(err.message) }), { type: 'error', ms: 6000 });
     }
@@ -544,6 +545,8 @@ export class FileOps {
     if (!this.native?.writeRecovery) return;
     clearInterval(this.autosaveTimer);
     this.autosaveTimer = setInterval(() => this.autosave(), ms);
+    // Phones and tablets close apps in the background without a word.
+    if (this.native.web) document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && this.autosave());
   }
 
   // `keep`: a copy for a restart (language change), restored without asking.

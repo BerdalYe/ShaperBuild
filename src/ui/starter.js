@@ -3,6 +3,7 @@
 import { h, clear } from './dom.js';
 import { icon } from './icons.js';
 import { t } from '../core/i18n.js';
+import { isTouch } from './layout.js';
 
 export class StarterCard {
   constructor(el, app) {
@@ -51,6 +52,8 @@ export class ToolHint {
   set(html) {
     const app = this.app;
     const tool = app.tools?.active;
+    // Keys mean nothing to a finger.
+    if (isTouch()) html = html?.split(' · ').filter((part) => !part.includes('<kbd>')).join(' · ');
     clear(this.el);
     if (!html || !tool || app.tools.isSelect) {
       this.el.hidden = true;
@@ -60,8 +63,8 @@ export class ToolHint {
     this.el.append(
       h('span.th-tool', { html: `${icon(def.icon)}<span>${t(def.label)}</span>` }),
       h('span.th-text', { html }),
-      h('span.th-esc', { html: '<kbd>Esc</kbd> to exit' }),
     );
+    if (!isTouch()) this.el.append(h('span.th-esc', { html: '<kbd>Esc</kbd> to exit' }));
     this.el.hidden = false;
     return true;
   }

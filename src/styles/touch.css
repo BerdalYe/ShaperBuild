@@ -1,0 +1,1191 @@
+/* Tablets and phones (see ui/layout.js). The same look as on a computer, with
+   buttons a finger can hit. `.tablet` keeps the tools on the right; `.phone`
+   has them at the bottom, with a tool's settings sliding up over them. */
+
+body.touch {
+  --top: env(safe-area-inset-top, 0px);
+  --right: env(safe-area-inset-right, 0px);
+  --bottom: env(safe-area-inset-bottom, 0px);
+  --left: env(safe-area-inset-left, 0px);
+  height: var(--app-height, 100%);
+  overscroll-behavior: none;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Smaller letters than this make Safari zoom in on the field. */
+body.touch input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']),
+body.touch textarea,
+body.touch select {
+  font-size: 16px;
+}
+
+body.touch .app {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: calc(54px + var(--top)) minmax(0, 1fr) auto;
+}
+
+body.touch .workspace {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+body.touch .panel-resizer {
+  display: none;
+}
+
+/* Small buttons that sit beside bigger things. */
+body.touch .vc-home {
+  left: -24px;
+  top: -10px;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+}
+
+body.touch .hn-close {
+  width: 40px;
+  height: 40px;
+  top: 2px;
+  right: 2px;
+}
+
+body.touch .sb-more {
+  min-width: 36px;
+}
+
+body.touch .modal .seg button,
+body.touch .modal select {
+  min-height: 38px;
+}
+
+/* ---- top bar ---------------------------------------------------------- */
+body.touch .topbar {
+  padding: var(--top) calc(8px + var(--right)) 0 calc(8px + var(--left));
+  gap: 6px;
+}
+
+body.touch .topbar .tb-group {
+  gap: 2px;
+}
+
+body.touch .tb-btn {
+  height: 44px;
+  min-width: 44px;
+}
+
+body.touch .tb-btn svg.icon {
+  width: 22px;
+  height: 22px;
+}
+
+body.touch .topbar .doc-title {
+  min-width: 0;
+  max-width: 220px;
+  padding: 10px 8px;
+  font-size: 15px;
+}
+
+body.touch .topbar .seg button {
+  height: 38px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+
+/* In the "…" menu instead. */
+body.touch #btn-help,
+body.touch #btn-settings {
+  display: none;
+}
+
+@media (max-width: 1080px) {
+  body.touch .topbar .tb-btn.wide > span:last-child {
+    display: none;
+  }
+
+  body.touch .topbar .tb-btn.wide {
+    padding: 0 10px;
+  }
+}
+
+@media (max-width: 860px) {
+  body.touch #btn-import,
+  body.touch #btn-export {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  body.touch #mode-seg {
+    display: none;
+  }
+}
+
+/* ---- items list: slides over the view --------------------------------- */
+body.touch .items-panel {
+  position: absolute;
+  z-index: 12;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: calc(320px + var(--left));
+  padding-left: var(--left);
+  box-shadow: var(--shadow);
+  transition: transform 0.18s ease, visibility 0.18s;
+}
+
+body.touch .items-panel.collapsed {
+  visibility: hidden;
+  transform: translateX(-100%);
+  box-shadow: none;
+  pointer-events: none; /* what is under it can be tapped while it slides away */
+}
+
+body.touch .items-panel .item,
+body.touch .items-panel .step,
+body.touch .items-panel .folder-head {
+  min-height: 44px;
+  font-size: 14px;
+}
+
+body.touch .item-btn {
+  width: 40px;
+  height: 40px;
+  opacity: 1;
+}
+
+body.touch .item-btn svg.icon {
+  width: 19px;
+  height: 19px;
+}
+
+body.touch .ih-btn {
+  width: 36px;
+  height: 40px;
+}
+
+body.touch .items-tab {
+  height: 36px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+
+body.touch .items-filter {
+  height: 40px;
+}
+
+/* ---- tools on the right ----------------------------------------------- */
+body.touch .tools-menu {
+  width: calc(var(--toolsWidth, 236px) + var(--right));
+  padding-right: var(--right);
+}
+
+body.touch .tools-search {
+  height: 44px;
+}
+
+body.touch .tools-tabrow {
+  display: none;
+}
+
+body.touch .tools-title {
+  min-height: 36px;
+  align-items: center;
+  font-size: 11.5px;
+}
+
+body.touch .tool-btn {
+  min-height: 68px;
+  justify-content: center;
+}
+
+body.touch .tool-btn svg.icon {
+  width: 26px;
+  height: 26px;
+}
+
+body.touch .tool-btn .tb-label {
+  font-size: 12px;
+}
+
+body.touch .tools-sections,
+body.touch .ts-results {
+  overscroll-behavior: contain;
+  padding-bottom: calc(14px + var(--bottom));
+}
+
+body.touch .ts-row {
+  min-height: 48px;
+  font-size: 15px;
+}
+
+body.touch .ts-row kbd {
+  display: none;
+}
+
+/* ---- a tool's settings ------------------------------------------------ */
+body.touch .tool-panel {
+  left: calc(12px + var(--left));
+  width: 316px;
+  max-height: calc(100% - 24px);
+  display: flex;
+  flex-direction: column;
+}
+
+body.touch .tp-head {
+  flex: none;
+  font-size: 15px;
+  padding: 6px 6px 4px 14px;
+}
+
+body.touch .tp-head .tb-btn {
+  width: 40px;
+  height: 40px !important;
+}
+
+body.touch .tp-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 14px 12px;
+  gap: 10px;
+}
+
+body.touch .tp-hint {
+  font-size: 13px;
+}
+
+body.touch .tp-field > label,
+body.touch .toggle {
+  font-size: 14px;
+}
+
+body.touch .toggle {
+  min-height: 40px;
+}
+
+body.touch .toggle input {
+  width: 42px;
+  height: 26px;
+  border-radius: 13px;
+}
+
+body.touch .toggle input::after {
+  width: 20px;
+  height: 20px;
+}
+
+body.touch .toggle input:checked::after {
+  left: 18px;
+}
+
+body.touch .num-input,
+body.touch .tp-field input[type='text'],
+body.touch .tp-field select {
+  height: 42px;
+}
+
+body.touch .nf-box span {
+  top: 11px !important;
+}
+
+body.touch .nf-btn {
+  width: 40px;
+  height: 42px;
+  font-size: 20px;
+}
+
+body.touch .step-field .nf-btn {
+  width: 34px;
+  height: 36px;
+}
+
+body.touch .scrub {
+  touch-action: pan-y;
+}
+
+body.touch .slot {
+  min-height: 44px;
+  font-size: 14px;
+}
+
+body.touch .slot .clear {
+  width: 36px;
+  height: 36px;
+  margin: -4px -8px -4px auto;
+  font-size: 20px;
+}
+
+body.touch .chips {
+  gap: 6px;
+}
+
+body.touch .chip {
+  min-height: 40px;
+  padding: 6px 12px;
+  font-size: 14px;
+}
+
+body.touch .tp-foot {
+  flex: none;
+  padding: 8px 14px 14px;
+}
+
+body.touch .btn {
+  height: 42px;
+  font-size: 14.5px;
+}
+
+body.touch .btn.small {
+  height: 36px;
+}
+
+/* ---- the bottom of the view: sizes, what is selected, hint, buttons ---- */
+.touch-stack {
+  position: absolute;
+  z-index: 6;
+  left: 0;
+  right: 0;
+  bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0 calc(12px + var(--right)) 0 calc(12px + var(--left));
+  pointer-events: none;
+}
+
+.touch-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.touch-row:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+.touch-stack .context-bar,
+.touch-stack .tool-hint,
+.touch-stack .dim-input {
+  position: static;
+  transform: none;
+  max-width: none;
+  min-width: 0;
+}
+
+.touch-stack .context-bar,
+.touch-stack .dim-input,
+.touch-btn {
+  pointer-events: auto;
+}
+
+.touch-stack .context-bar {
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+
+body.touch .cb-btn {
+  flex: none;
+  height: 46px;
+  padding: 0 14px;
+  font-size: 15px;
+}
+
+body.touch .cb-btn svg.icon {
+  width: 21px;
+  height: 21px;
+}
+
+body.touch .cb-label,
+body.touch .cb-prop {
+  flex: none;
+  font-size: 14px;
+}
+
+body.touch .cb-prop .num-input {
+  width: 88px;
+  height: 42px;
+}
+
+body.touch .cb-range {
+  width: 120px;
+  height: 42px;
+}
+
+.touch-stack .tool-hint {
+  width: auto;
+  font-size: 14px;
+  min-height: 48px;
+}
+
+.touch-stack .dim-input {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.touch-stack .dim-input label {
+  padding-left: 12px;
+  font-size: 14px;
+  border-radius: 12px;
+}
+
+.touch-stack .dim-input .num-input {
+  width: 104px;
+  height: 46px;
+}
+
+.touch-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.touch-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--glass);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.touch-btn.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.touch-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+/* ---- buttons at the side of the view ----------------------------------- */
+body.touch .view-controls {
+  right: calc(16px + var(--right));
+  gap: 6px;
+}
+
+body.touch .vc-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+}
+
+body.touch .vc-btn svg.icon {
+  width: 21px;
+  height: 21px;
+}
+
+/* Two fingers do these. */
+body.touch [data-vc='orbit'],
+body.touch [data-vc='pan'],
+body.touch [data-vc='zoomIn'],
+body.touch [data-vc='zoomOut'],
+body.touch [data-vc='help'],
+body.touch .view-controls .vc-sep {
+  display: none;
+}
+
+body.touch .viewcube {
+  right: calc(14px + var(--right));
+}
+
+body.touch .nav-help {
+  right: calc(72px + var(--right));
+  max-width: calc(100% - 88px);
+  font-size: 14px;
+}
+
+body.touch .toasts {
+  top: 14px;
+  bottom: auto;
+  width: max-content;
+  max-width: calc(100% - 24px);
+}
+
+body.touch .toast {
+  font-size: 14px;
+}
+
+body.touch .toast-action {
+  min-height: 34px;
+}
+
+body.touch .vp-label .dim-edit {
+  width: 110px;
+  height: 40px;
+}
+
+/* ---- status bar -------------------------------------------------------- */
+body.touch .statusbar {
+  height: calc(44px + var(--bottom));
+  padding: 0 calc(12px + var(--right)) var(--bottom) calc(12px + var(--left));
+  font-size: 13.5px;
+}
+
+body.touch .sb-btn,
+body.touch .sb-select {
+  height: 36px;
+  font-size: 14px;
+  padding: 0 11px;
+}
+
+/* ---- menus and dialogs ------------------------------------------------- */
+body.touch .menu {
+  min-width: 230px;
+  max-height: calc(var(--app-height, 100vh) - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+body.touch .menu > button,
+body.touch .menu-check,
+body.touch .saved-view-row > button {
+  min-height: 46px;
+  font-size: 15px;
+}
+
+body.touch .menu .kbd,
+body.touch .st-action kbd {
+  display: none;
+}
+
+body.touch .swatches {
+  grid-template-columns: repeat(5, 40px);
+}
+
+body.touch .swatches button {
+  width: 40px;
+  height: 40px;
+}
+
+body.touch .modal {
+  max-height: calc(var(--app-height, 100vh) - 24px);
+  max-width: calc(100vw - 24px);
+}
+
+body.touch .modal-backdrop {
+  bottom: auto;
+  height: var(--app-height, 100%);
+}
+
+body.touch .modal-body {
+  font-size: 14.5px;
+  overscroll-behavior: contain;
+}
+
+body.touch .modal select,
+body.touch .modal input[type='text'],
+body.touch .modal input[type='email'],
+body.touch .modal input[type='password'],
+body.touch .modal input[type='number'] {
+  height: 42px;
+}
+
+body.touch .modal input[type='checkbox'],
+body.touch .modal input[type='radio'] {
+  min-width: 20px;
+  min-height: 20px;
+}
+
+body.touch .icon-btn {
+  min-width: 40px;
+  min-height: 40px;
+}
+
+body.touch .rc-more {
+  width: 40px;
+  height: 40px;
+  opacity: 1;
+}
+
+body.touch .tut-card {
+  max-width: calc(100vw - 24px);
+}
+
+body.touch .tut-text {
+  font-size: 14.5px;
+}
+
+body.touch .tut-text small {
+  font-size: 13px;
+}
+
+body.touch .tut-link {
+  min-height: 36px;
+  font-size: 13px;
+}
+
+/* ---- home screen ------------------------------------------------------- */
+body.touch .home {
+  bottom: auto;
+  height: var(--app-height, 100%);
+  padding: var(--top) var(--right) 0 var(--left);
+}
+
+body.touch .hs-btn {
+  height: 46px;
+  font-size: 15px;
+}
+
+body.touch .home-scroll {
+  overscroll-behavior: contain;
+}
+
+/* ---- phone --------------------------------------------------------------- */
+body.phone .topbar {
+  gap: 0;
+  padding-left: 4px;
+  padding-right: 4px;
+}
+
+body.phone .topbar .tb-group {
+  gap: 0;
+}
+
+body.phone .topbar .tb-group:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+body.phone .tb-btn {
+  min-width: 42px;
+}
+
+body.phone .topbar .doc-title {
+  flex: 1;
+  max-width: none;
+}
+
+body.phone .topbar .doc-title input {
+  width: 100%;
+}
+
+body.phone .tb-spacer,
+body.phone #btn-ai,
+body.phone #btn-print {
+  display: none;
+}
+
+body.phone .update-pill > span:not(:first-child),
+body.phone .update-version {
+  display: none;
+}
+
+body.phone .workspace {
+  display: flex;
+  flex-direction: column;
+}
+
+body.phone .viewport {
+  flex: 1;
+  min-height: 0;
+}
+
+body.phone .items-panel {
+  width: min(330px, 86vw);
+}
+
+/* Tools: tabs with one row of buttons that slides sideways. */
+body.phone .tools-menu {
+  position: relative;
+  flex: none;
+  width: 100%;
+  height: calc(140px + var(--bottom));
+  padding: 0;
+  border-left: 0;
+  border-top: 1px solid var(--border);
+}
+
+body.phone .tools-tabrow {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 50px;
+  padding: 0 6px;
+}
+
+body.phone .tools-tabs {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+
+.tools-tab,
+.tools-find {
+  flex: none;
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tools-tab.on {
+  background: var(--panel-3);
+  color: var(--text);
+}
+
+body.phone .tools-search,
+body.phone .tools-title,
+body.phone .tools-section:not(.current) {
+  display: none;
+}
+
+body.phone .tools-sections {
+  flex: none;
+  height: 84px;
+  padding: 0 6px;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+
+body.phone .tools-section {
+  width: max-content;
+  margin: 0;
+}
+
+body.phone .tools-section .tools-grid {
+  display: flex;
+  gap: 2px;
+}
+
+body.phone .tool-btn {
+  flex: none;
+  width: 74px;
+  min-height: 78px;
+}
+
+/* Searching: the tools grow over the view. */
+body.phone .tools-menu.searching {
+  position: absolute;
+  z-index: 14;
+  inset: 0;
+  height: auto;
+}
+
+body.phone .tools-menu.searching .tools-tabs,
+body.phone .tools-menu.searching .tools-sections {
+  display: none;
+}
+
+body.phone .tools-menu.searching .tools-search {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 54px;
+  margin: 6px 8px;
+  display: flex;
+}
+
+body.phone .tools-menu.searching .tools-tabrow {
+  justify-content: flex-end;
+}
+
+/* A tool's settings slide up over the tools. */
+body.phone .tool-panel {
+  position: fixed;
+  z-index: 13;
+  top: auto;
+  left: 0;
+  right: 0;
+  bottom: var(--keyboard, 0px);
+  width: auto;
+  max-height: calc(var(--app-height, 100vh) * 0.46);
+  padding-bottom: var(--bottom);
+  background: var(--panel);
+  border-width: 1px 0 0;
+  border-radius: 16px 16px 0 0;
+  animation: sheet-up 0.18s ease;
+}
+
+/* Out of the way while a finger pulls an arrow in the view. */
+body.phone .tool-panel {
+  transition: transform 0.18s ease;
+}
+
+body.phone.grabbing .tool-panel {
+  transform: translateY(100%);
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(40%);
+  }
+}
+
+body.phone .tp-field > label {
+  width: 104px;
+}
+
+body.phone.typing .tool-panel {
+  max-height: calc(var(--app-height, 100vh) * 0.62);
+}
+
+/* How much of the view the settings cover: what is at its bottom sits above
+   them, and the design moves up to stay in the middle of what can be seen. */
+body.phone .viewport:has(> .tool-panel:not([hidden])) {
+  --covered: max(0px, var(--panel-height, 0px) - 140px - var(--bottom));
+}
+
+body.phone.typing .viewport:has(> .tool-panel:not([hidden])) {
+  --covered: var(--panel-height, 0px);
+}
+
+body.phone .viewport > .vp-canvas,
+body.phone .viewport > .vp-labels {
+  transform: translateY(calc(var(--covered, 0px) / -2));
+}
+
+body.phone .touch-stack {
+  bottom: calc(var(--covered, 0px) + 10px);
+  padding: 0 10px;
+}
+
+body.phone .touch-row {
+  justify-content: flex-start;
+  width: 100%;
+}
+
+body.phone .touch-actions {
+  margin-left: auto;
+}
+
+body.phone .cb-label,
+body.phone .select-more span,
+body.phone .touch-cancel span,
+body.phone .th-tool span {
+  display: none;
+}
+
+body.phone .cb-btn {
+  padding: 0 12px;
+}
+
+body.phone .select-more,
+body.phone .touch-cancel {
+  width: 48px;
+  padding: 0;
+}
+
+/* The tools first, then the sizes. */
+body.phone .cb-prop {
+  order: 1;
+}
+
+body.phone .touch-stack .tool-hint {
+  flex: 1;
+  padding: 6px 12px 6px 6px;
+  font-size: 13px;
+}
+
+body.phone .th-tool {
+  padding: 5px;
+}
+
+body.phone .touch-btn {
+  padding: 0 14px;
+}
+
+/* While typing, the keyboard needs the room of the tools. */
+body.phone.typing .tools-menu:not(.searching) {
+  display: none;
+}
+
+body.phone .viewcube {
+  top: 8px;
+  right: 8px;
+  transform: scale(0.8);
+  transform-origin: top right;
+}
+
+body.phone .view-controls {
+  top: 108px;
+  right: 10px;
+}
+
+/* The rest is in the display menu. */
+body.phone [data-vc='ortho'],
+body.phone [data-vc='grid'],
+body.phone [data-vc='section'],
+body.phone [data-vc='xray'],
+body.phone [data-vc='isolate'] {
+  display: none;
+}
+
+body.phone .nav-help {
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  z-index: 8;
+  width: auto;
+  max-width: none;
+  max-height: calc(100% - 16px);
+}
+
+body.phone .isolate-bar {
+  width: max-content;
+  max-width: calc(100% - 24px);
+}
+
+/* No room for a status bar: only the sizes of what is selected. */
+body.phone .statusbar {
+  position: absolute;
+  z-index: 3;
+  top: calc(62px + var(--top));
+  left: 10px;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: none;
+}
+
+body.phone .status-hint,
+body.phone .status-right {
+  display: none;
+}
+
+body.phone .status-info:not(:empty) {
+  max-width: calc(100vw - 130px);
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--glass);
+  white-space: normal;
+}
+
+body.phone .materials-panel {
+  flex: none;
+  width: 100%;
+  height: 42vh;
+  border-left: 0;
+  border-top: 1px solid var(--border);
+}
+
+body.phone .mp-grid {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+body.phone .starter {
+  bottom: 10px;
+  width: calc(100% - 20px);
+  padding: 12px;
+}
+
+body.phone .st-action {
+  padding: 8px;
+  gap: 8px;
+}
+
+body.phone .st-text small,
+body.phone .st-nav {
+  display: none;
+}
+
+/* Dialogs come up from the bottom, over the full width. */
+body.phone .modal-backdrop {
+  align-items: flex-end;
+}
+
+body.phone .modal {
+  width: 100% !important;
+  max-width: none;
+  border-width: 1px 0 0;
+  border-radius: 16px 16px 0 0;
+  padding-bottom: var(--bottom);
+}
+
+body.phone .modal-foot {
+  flex-wrap: wrap;
+}
+
+body.phone .modal-foot .btn {
+  flex: 1 1 auto;
+}
+
+body.phone .form-row {
+  flex-wrap: wrap;
+}
+
+body.phone .form-row > label:first-child {
+  width: 100%;
+}
+
+body.phone .form-row > label:first-child ~ select,
+body.phone .form-row > label:first-child ~ input:not([type='checkbox'], [type='color'], [type='range']) {
+  flex: 1;
+}
+
+body.phone .pd-foot {
+  flex-wrap: wrap;
+}
+
+body.phone .pd-foot .btn,
+body.phone .pd-slicer {
+  flex: 1 1 auto;
+}
+
+body.phone .pd-row select {
+  min-width: 0;
+}
+
+body.phone .pd-summary {
+  grid-template-columns: 1fr 1fr;
+}
+
+body.phone .pd-spacer {
+  display: none;
+}
+
+body.phone .dd-main,
+body.phone .lic-main {
+  flex-direction: column;
+}
+
+body.phone .dd-side,
+body.phone .lic-list {
+  width: 100%;
+  max-width: none;
+}
+
+/* Home: the actions on top, then the designs. */
+body.phone .home {
+  flex-direction: column;
+}
+
+body.phone .home-side {
+  width: 100%;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 12px 14px;
+  border-right: 0;
+  border-bottom: 1px solid var(--border);
+  overflow: visible;
+}
+
+body.phone .hs-brand {
+  flex: 1 0 100%;
+  padding: 0 0 4px;
+}
+
+body.phone .home-side .hs-btn {
+  flex: 1 1 auto;
+  width: auto;
+  margin: 0;
+  justify-content: center;
+  background: var(--panel-2);
+}
+
+body.phone .home-side .hs-btn.primary {
+  flex: 1 0 100%;
+  background: var(--accent);
+}
+
+body.phone .hs-sep,
+body.phone .hs-grow,
+body.phone .hs-version {
+  display: none;
+}
+
+body.phone .home-main {
+  width: calc(100% - 28px);
+  padding: 18px 0 32px;
+}
+
+body.phone .recent-grid {
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+body.phone .recent-card .thumb {
+  height: 104px;
+}
+
+body.phone .home-next {
+  gap: 12px;
+  padding: 16px;
+}
+
+body.phone .hn-text {
+  flex: 1 1 200px;
+  padding-right: 24px;
+}
+
+body.phone .hn-buttons {
+  flex: 1 0 100%;
+}
+
+
+/* ---- a phone on its side ------------------------------------------------- */
+body.short .app {
+  grid-template-rows: calc(48px + var(--top)) minmax(0, 1fr);
+}
+
+body.short .statusbar {
+  display: none;
+}
+
+body.short .tb-btn {
+  height: 42px;
+}
+
+body.short .tools-menu {
+  width: calc(190px + var(--right));
+}
+
+body.short .viewcube {
+  top: 6px;
+  transform: scale(0.72);
+  transform-origin: top right;
+}
+
+body.short .view-controls {
+  top: 94px;
+  flex-direction: column;
+}
+
+body.short [data-vc='ortho'],
+body.short [data-vc='grid'],
+body.short [data-vc='section'],
+body.short [data-vc='xray'],
+body.short [data-vc='isolate'] {
+  display: none;
+}
+
+body.short .touch-stack {
+  bottom: 8px;
+}
+
+body.short .starter {
+  bottom: 8px;
+}
+
+body.short .st-text small,
+body.short .st-nav {
+  display: none;
+}

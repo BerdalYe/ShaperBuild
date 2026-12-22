@@ -6,6 +6,7 @@ import { BODY_COLORS } from '../view/theme.js';
 import { HistoryList } from './historylist.js';
 import { VariablesList } from './variables.js';
 import { t, tn } from '../core/i18n.js';
+import { isTouch } from './layout.js';
 
 export class ItemsPanel {
   constructor(el, app) {
@@ -517,7 +518,7 @@ export class ItemsPanel {
 
   select(item, e) {
     const sel = this.app.selection;
-    if (e.ctrlKey || e.metaKey || e.shiftKey) sel.toggle(item);
+    if (e.ctrlKey || e.metaKey || e.shiftKey || (isTouch() && this.app.settings.additiveSelect)) sel.toggle(item);
     else if (sel.size === 1 && sel.has(item)) sel.clear();
     else sel.set([item]);
   }

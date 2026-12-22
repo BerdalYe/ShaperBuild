@@ -2,9 +2,12 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#1e1f23" />
     <title>ShaperBuild</title>
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-m2qHBEXhCX0XxdQrrxsNNVFXpmXCw4c06QHqA6BiquI='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'" />
     <link rel="stylesheet" href="./styles/app.css" />
+    <link rel="stylesheet" href="./styles/touch.css" />
     <script type="importmap">
       {
         "imports": {
@@ -27,6 +30,7 @@
         <div class="tb-group">
           <button id="btn-undo" class="tb-btn" title="Undo (Ctrl+Z)"></button>
           <button id="btn-redo" class="tb-btn" title="Redo (Ctrl+Y)"></button>
+          <button id="btn-save" class="tb-btn" title="Save (Ctrl+S)" hidden></button>
         </div>
         <div class="tb-spacer"></div>
         <button id="update-pill" class="update-pill" hidden></button>
@@ -43,6 +47,7 @@
           <button id="btn-print" class="tb-btn wide primary" title="Check your design and save a file for 3D printing (Ctrl+P)"><span class="ic"></span><span>3D Print</span></button>
           <button id="btn-help" class="tb-btn" title="Help, tutorial and shortcuts"></button>
           <button id="btn-settings" class="tb-btn" title="Settings"></button>
+          <button id="btn-more" class="tb-btn" title="More" hidden></button>
         </div>
       </header>
       <main class="workspace">

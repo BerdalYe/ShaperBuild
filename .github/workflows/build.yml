@@ -110,9 +110,86 @@ jobs:
             dist/*.blockmap
           if-no-files-found: error
 
+  # The Android app: built, tried on a virtual phone, and signed for a release
+  # if the repository has the key (README: "Android app").
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Android build tools
+        run: |
+          set +o pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.0" > /dev/null
+      - name: Use the tag as the version (v1.2.3 -> 1.2.3)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
+      - name: Connect accounts (Supabase project from the repository variables)
+        if: vars.SUPABASE_URL != '' && vars.SUPABASE_ANON_KEY != ''
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+          SUPABASE_GOOGLE: ${{ vars.SUPABASE_GOOGLE }}
+        run: |
+          node -e "require('fs').writeFileSync('electron/cloud-config.json', JSON.stringify({ url: process.env.SUPABASE_URL, anonKey: process.env.SUPABASE_ANON_KEY, google: process.env.SUPABASE_GOOGLE === 'true' }, null, 2) + '\n')"
+      - name: Build it for trying out
+        run: npm run android -- --debug
+      - name: Let the virtual phone use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Try it on a virtual phone
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disable-animations: true
+          script: node tests/android/app.mjs dist/*-test.apk
+      - name: Pictures from the virtual phone
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: android-screenshots
+          path: test-output/android-*.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v5
+        with:
+          name: android-test-app
+          path: dist/*-test.apk
+      - name: Build and sign it for the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          rm dist/*-test.apk
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::warning::No Android app in this release: the secret ANDROID_KEYSTORE_BASE64 is missing"
+          else
+            npm run android
+          fi
+      - uses: actions/upload-artifact@v5
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: ShaperBuild-Android
+          path: dist/*.apk
+          if-no-files-found: ignore
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: package
+    needs: [package, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write

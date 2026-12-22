@@ -6,3 +6,7 @@ out/
 test-output/
 electron-builder.msi.json
 dist-msi/
+dist-web/
+android/build/
+*.keystore
+*.jks

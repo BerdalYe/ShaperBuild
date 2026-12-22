@@ -6,6 +6,7 @@ import { showMenu } from './overlays.js';
 import { formatLength, parseLength } from '../core/units.js';
 import { dist } from '../core/geom2d.js';
 import { t, tn } from '../core/i18n.js';
+import { numberKeyboard } from './layout.js';
 import { cornersIn } from '../tools/corner.js';
 
 export class ContextBar {
@@ -139,7 +140,7 @@ export class ContextBar {
     const app = this.app;
     const im = app.doc.image(id);
     if (!im) return null;
-    const inp = h('input.num-input', { type: 'text', value: formatLength(im.width, app.units, { suffix: false }), title: 'Real width of the picture' });
+    const inp = h('input.num-input', { type: 'text', ...numberKeyboard(app), value: formatLength(im.width, app.units, { suffix: false }), title: 'Real width of the picture' });
     let done = false;
     const commit = () => {
       const v = parseLength(inp.value, app.units);
@@ -190,7 +191,7 @@ export class ContextBar {
     const label = { length: 'Length', diameter: 'Diameter', radius: 'Radius' }[type];
     const value = type === 'length' ? dist(en.a, en.b) : type === 'diameter' ? en.r * 2 : en.r;
     const existing = (sk.constraints || []).find((c) => c.type === type && c.e === en.id);
-    const inp = h('input.num-input', { type: 'text', value: formatLength(value, app.units, { suffix: false }) });
+    const inp = h('input.num-input', { type: 'text', ...numberKeyboard(app), value: formatLength(value, app.units, { suffix: false }) });
     let done = false;
     const commit = () => {
       const v = parseLength(inp.value, app.units);
@@ -220,7 +221,7 @@ export class ContextBar {
     if (!rows.length) return null;
     const box = h('span.cb-prop.cb-sizes');
     for (const row of rows) {
-      const inp = h('input.num-input', { type: 'text', value: formatLength(row.value, app.units, { suffix: false }) });
+      const inp = h('input.num-input', { type: 'text', ...numberKeyboard(app), value: formatLength(row.value, app.units, { suffix: false }) });
       inp.dataset.size = row.label;
       // Enter applies; the change event that follows when the bar is
       // redrawn must not add the dimension a second time.

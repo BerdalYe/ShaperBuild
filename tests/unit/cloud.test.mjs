@@ -9,7 +9,7 @@ import http from 'node:http';
 import { createRequire } from 'node:module';
 import { fakeSupabase } from '../e2e/fakesupabase.mjs';
 
-const cloud = createRequire(import.meta.url)('../../electron/cloud.cjs');
+const desktop = createRequire(import.meta.url)('../../electron/cloud.cjs');
 
 test('a busy server never signs you out or leaves an empty design', async () => {
   const real = await fakeSupabase();
@@ -30,7 +30,8 @@ test('a busy server never signs you out or leaves an empty design', async () => 
   process.env.SHAPER_SUPABASE_URL = `http://127.0.0.1:${door.address().port}`;
   process.env.SHAPER_SUPABASE_KEY = real.key;
   const file = path.join(dir, 'cloud.json');
-  const setup = () => cloud.setup({ userData: dir, ipcMain: { handle() {} }, safeStorage: null, shell: null });
+  let cloud = null;
+  const setup = () => (cloud = desktop.setup({ userData: dir, ipcMain: { handle() {} }, safeStorage: null, shell: null }));
   // The login kept on disk, with its token run out.
   const runOut = () => {
     const s = JSON.parse(JSON.parse(fs.readFileSync(file, 'utf8')).plain);

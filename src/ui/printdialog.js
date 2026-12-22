@@ -346,13 +346,19 @@ export class PrintDialog {
       go.disabled = !ready;
       go.addEventListener('click', () => this.openInSlicer());
       slicerBox.append(go, sel);
-    } else if (window.native) {
+    } else if (window.native?.openForPrint) {
       const go = h('button.btn', { html: `${icon('printer')}<span>${t('Open with default app')}</span>`, type: 'button', title: 'No slicer found. Install PrusaSlicer, Bambu Studio, OrcaSlicer or Cura to open files in it directly.' });
       go.disabled = !ready;
       go.addEventListener('click', () => {
         this.slicer = 'default';
         this.openInSlicer();
       });
+      slicerBox.append(go);
+    } else if (window.native?.shareFile) {
+      // Phones and tablets: hand the file to another app.
+      const go = h('button.btn', { html: `${icon('import')}<span>${t('Share…')}</span>`, type: 'button' });
+      go.disabled = !ready;
+      go.addEventListener('click', () => this.share());
       slicerBox.append(go);
     }
     const foot = h('div.pd-foot', slicerBox, h('span.pd-spacer'), cancel, save);
@@ -409,6 +415,19 @@ export class PrintDialog {
       this.close?.('saved');
     } catch (err) {
       toast(t('Could not save: {error}', { error: t(err.message) }), { type: 'error', ms: 6000 });
+    }
+  }
+
+  // The file for another app on the phone or tablet.
+  async share() {
+    const parts = this.chosenParts();
+    if (!parts.length) return;
+    this.saveSettings();
+    const name = parts.length === 1 ? parts[0].name : this.app.files.name;
+    try {
+      await window.native.shareFile(`${name}.${this.opts.format}`, this.fileBytes(parts));
+    } catch (err) {
+      toast(t('Could not share it: {error}', { error: t(err.message) }), { type: 'error', ms: 5000 });
     }
   }
 

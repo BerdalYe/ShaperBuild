@@ -86,6 +86,7 @@ export class Updates {
     if (!s) return;
     if (s.status === 'available') return window.native.updateOpenPage();
     if (s.status !== 'ready') return;
+    if (window.native.web) return this.app.restartWindow(() => window.native.updateInstall()); // (the design stays open)
     const dirty = this.app.doc.dirty;
     const v = await modal({
       title: t('Update to ShaperBuild {version}', { version: s.version }),

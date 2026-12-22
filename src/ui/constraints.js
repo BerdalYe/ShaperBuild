@@ -8,6 +8,7 @@ import { linkedText } from '../core/variables.js';
 import { arcMidpoint } from '../core/geom2d.js';
 import { toast } from './overlays.js';
 import { t, localNumber } from '../core/i18n.js';
+import { numberKeyboard } from './layout.js';
 
 const lerp2 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 
@@ -185,6 +186,7 @@ export class ConstraintLayer {
     const shown = isAngle ? Math.abs(c.value) : c.value;
     const input = document.createElement('input');
     input.className = 'num-input dim-edit';
+    for (const [k, v] of Object.entries(numberKeyboard(this.app))) input.setAttribute(k, v);
     input.value = c.expr || (isAngle ? localNumber(trimNumber(shown, 3)) : formatLength(shown, this.app.units, { suffix: false, decimals: 4 }));
     el.textContent = '';
     el.append(input);

@@ -7,6 +7,7 @@ import { attachTooltip, hideTooltip } from './overlays.js';
 import { TOOL_SECTIONS } from '../tools/registry.js';
 import { appCommands, matchScore } from './commandlist.js';
 import { t } from '../core/i18n.js';
+import { isPhone, isTouch } from './layout.js';
 
 const COLLAPSED_KEY = 'shaperbuild.toolsCollapsed';
 const RECENT_KEY = 'shaperbuild.recentTools';
@@ -85,7 +86,7 @@ export class ToolsMenu {
     this.buttons.clear();
     this.sectionEls.clear();
     this.input = h('input.ts-input', { type: 'text', placeholder: 'Search tools', spellcheck: false, 'aria-label': 'Search tools and commands' });
-    const search = h('label.tools-search', { html: icon('search') }, this.input, h('kbd', { text: `${modKey()}K` }));
+    const search = h('label.tools-search', { html: icon('search') }, this.input, isTouch() ? null : h('kbd', { text: `${modKey()}K` }));
     this.input.addEventListener('input', () => this.filter());
     this.input.addEventListener('keydown', (e) => this.onSearchKey(e));
     this.input.addEventListener('focus', () => this.input.select());
@@ -118,7 +119,19 @@ export class ToolsMenu {
       sections.append(el);
     }
     this.sectionsEl = sections;
-    this.el.append(search, this.resultsEl, sections);
+    // On a phone the sections are tabs, with the search behind a button.
+    this.tabs = new Map();
+    const tabs = h('div.tools-tabs', { role: 'tablist' });
+    for (const { title } of TOOL_SECTIONS) {
+      const tab = h('button.tools-tab', { role: 'tab', text: title });
+      tab.addEventListener('click', () => this.showTab(title));
+      this.tabs.set(title, tab);
+      tabs.append(tab);
+    }
+    const find = (this.find = h('button.tools-find', { html: icon('search'), 'aria-label': 'Search tools and commands' }));
+    find.addEventListener('click', () => (this.el.classList.contains('searching') ? this.clearSearch() : this.focusSearch()));
+    this.el.append(isTouch() ? h('div.tools-tabrow', tabs, find) : '', search, this.resultsEl, sections);
+    this.showTab(TOOL_SECTIONS[0].title);
     this.setLabels(this.app.settings.toolLabels !== false);
     this.renderRecent();
     this.updateActive();
@@ -126,6 +139,28 @@ export class ToolsMenu {
 
   setLabels(on) {
     this.el.classList.toggle('compact', !on);
+  }
+
+  // Phones show one section at a time.
+  showTab(title) {
+    for (const [name, tab] of this.tabs) {
+      tab.classList.toggle('on', name === title);
+      tab.setAttribute('aria-selected', String(name === title));
+      this.sectionEls.get(name).classList.toggle('current', name === title);
+    }
+    if (!isPhone()) return;
+    this.tabs.get(title).scrollIntoView({ block: 'nearest', inline: 'center' });
+    this.sectionsEl.scrollLeft = 0;
+  }
+
+  // Make sure a tool's button can be seen (tutorials point at it).
+  reveal(id) {
+    const b = this.buttons.get(id);
+    const section = b?.closest('.tools-section');
+    if (!section) return;
+    section.classList.remove('collapsed');
+    this.showTab(section.dataset.section);
+    b.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
 
   updateActive() {
@@ -138,6 +173,8 @@ export class ToolsMenu {
   focusSearch() {
     if (this.app.home && !this.app.home.el.hidden) this.app.home.hide();
     if (this.app.visual) this.app.setVisualization(false);
+    this.el.classList.add('searching');
+    this.find.innerHTML = icon('close');
     this.input.focus();
     this.input.select();
   }
@@ -215,6 +252,8 @@ export class ToolsMenu {
   }
 
   clearSearch() {
+    this.el.classList.remove('searching');
+    this.find.innerHTML = icon('search');
     this.input.value = '';
     this.filter();
     this.input.blur();

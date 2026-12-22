@@ -7,6 +7,10 @@ import { toast } from '../ui/overlays.js';
 import { t } from '../core/i18n.js';
 
 export class TextTool extends SketchTool {
+  get drawer() {
+    return null;
+  }
+
   get pickKinds() {
     return ['region', 'face', 'body', 'plane', 'image'];
   }

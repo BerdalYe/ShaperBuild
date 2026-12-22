@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="open_label">Åpne i ShaperBuild</string>
+    <string name="share_title">Del</string>
+    <string name="old_webview">ShaperBuild trenger en nyere versjon av Android System WebView. Oppdater den i Play Butikk, og åpne ShaperBuild på nytt.</string>
+    <string name="stopped">ShaperBuild stoppet flere ganger. Designet kan være for stort for denne enheten. Trykk her for å prøve igjen.</string>
+</resources>

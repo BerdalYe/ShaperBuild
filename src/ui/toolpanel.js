@@ -5,6 +5,7 @@ import { parseLength, parseAngle, parseNumber, parseProblem, formatLength, trimN
 import { linkedText } from '../core/variables.js';
 import { nudgeControls } from './numfield.js';
 import { t, localNumber } from '../core/i18n.js';
+import { isTouch, numberKeyboard } from './layout.js';
 
 export class ToolPanel {
   constructor(el, app) {
@@ -168,7 +169,7 @@ export class ToolPanel {
       case 'angle':
       case 'count':
       case 'number': {
-        const inp = h('input.num-input', { type: 'text', spellcheck: false, value: this.exprs[f.key] || this.format(f, f.value) });
+        const inp = h('input.num-input', { type: 'text', spellcheck: false, value: this.exprs[f.key] || this.format(f, f.value), ...numberKeyboard(this.app) });
         inp.dataset.key = f.key;
         this.inputs.set(f.key, inp);
         let timer = 0;
@@ -285,7 +286,9 @@ export class ToolPanel {
   }
 
   // Focus the first numeric input (for typing a value right away).
+  // (Not on touch screens: the keyboard would cover the design.)
   focusFirst(key) {
+    if (isTouch()) return;
     const inp = key ? this.inputs.get(key) : [...this.inputs.values()][0];
     if (inp) {
       inp.focus();

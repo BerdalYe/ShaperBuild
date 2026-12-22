@@ -1,0 +1,70 @@
+name: Web version
+
+# Puts the version for browsers on GitHub Pages: with every release, or by
+# hand (Actions > Web version > Run workflow). Does nothing until Pages is
+# turned on (Settings > Pages > Source: GitHub Actions).
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - name: Is GitHub Pages turned on?
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>/dev/null)" = workflow ]; then
+            echo "on=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Turn on GitHub Pages first: Settings > Pages > Source: GitHub Actions"
+          fi
+      - uses: actions/checkout@v5
+        if: steps.pages.outputs.on
+      - uses: actions/setup-node@v5
+        if: steps.pages.outputs.on
+        with:
+          node-version: 22
+          cache: npm
+      - name: Use the newest release's version
+        if: steps.pages.outputs.on
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          [ "$GITHUB_REF_TYPE" = tag ] || tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          npm version "${tag#v}" --no-git-tag-version --allow-same-version
+      - name: Connect accounts (Supabase project from the repository variables)
+        if: steps.pages.outputs.on && vars.SUPABASE_URL != '' && vars.SUPABASE_ANON_KEY != ''
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+          SUPABASE_GOOGLE: ${{ vars.SUPABASE_GOOGLE }}
+        run: |
+          node -e "require('fs').writeFileSync('electron/cloud-config.json', JSON.stringify({ url: process.env.SUPABASE_URL, anonKey: process.env.SUPABASE_ANON_KEY, google: process.env.SUPABASE_GOOGLE === 'true' }, null, 2) + '\n')"
+      - name: Build
+        if: steps.pages.outputs.on
+        run: |
+          npm ci --ignore-scripts
+          npm run web
+      - uses: actions/upload-pages-artifact@v4
+        if: steps.pages.outputs.on
+        with:
+          path: dist-web
+      - id: publish
+        uses: actions/deploy-pages@v4
+        if: steps.pages.outputs.on

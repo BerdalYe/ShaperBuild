@@ -66,6 +66,7 @@ const P = {
   lookAt: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><path d="M12 9v6M9 12h6"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  selectMore: '<path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M12 4h2.5A1.5 1.5 0 0 1 16 5.5V8M8 16H5.5A1.5 1.5 0 0 1 4 14.5V12"/><path d="M16.5 12v9M12 16.5h9"/>',
   more: '<circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   send: '<path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/>',

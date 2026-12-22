@@ -37,12 +37,17 @@ summary, not legal advice; for a business launch, have a lawyer check it.
   allowed: functions and workflows are not protected by copyright in the
   EU (EU Court of Justice, *SAS Institute*, C-406/10); code, artwork and
   texts are, and all of ShaperBuild's are its own.
-- **Privacy (GDPR).** ShaperBuild has no accounts, no tracking and no
-  analytics. Designs, settings, versions and recovery copies stay on the
-  computer. The only network use is the update check, which asks GitHub
-  for the newest release (GitHub sees the computer's IP address); it can
-  be turned off in Settings. This is stated in the app (*Help → Privacy*)
-  and in [PRIVACY.md](../PRIVACY.md).
+- **Privacy (GDPR).** ShaperBuild has no tracking and no analytics.
+  Designs, settings, versions and recovery copies stay on the computer,
+  tablet or phone. Accounts and cloud designs are optional; what they
+  store, why and for how long is in [PRIVACY.md](../PRIVACY.md). Without
+  an account the only network use is the update check, which asks GitHub
+  for the newest release (GitHub sees the IP address); it can be turned
+  off in Settings. The app says this too (*Help → Privacy*).
+- **Android app and web version.** They hold the same libraries as the
+  desktop app and no others. The geometry engine is a separate, unchanged
+  file there as well (`lib/opencascade/`), and the licence texts are in the
+  app (*Help → Open-source licences*).
 
 ## Still to check before sharing widely
 

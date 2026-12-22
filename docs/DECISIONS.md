@@ -297,8 +297,42 @@ differently on purpose, the choice is written down here.
 
 ## Touch and pen
 
-- One finger: orbit; two fingers: pan and pinch zoom; tap: click; double
-  tap on a flat face: look at it; long press, then drag: box selection or
-  dragging in the active tool. Tool handles (like the extrude arrow) are
-  dragged straight away. A pen works like a mouse, so it draws.
+- One finger: orbit, or draw when a drawing tool is active; two fingers:
+  pan and pinch zoom; tap: click; double tap: what a double-click does (the
+  whole body, or show everything beside the design); long press: the menu;
+  long press, then drag: box selection or dragging in the active tool. Tool
+  handles (like the extrude arrow) are dragged straight away. A pen works
+  like a mouse, so it draws.
 - Three-finger undo/redo swipes are not supported; use the buttons.
+
+## Tablets, phones and the web version
+
+- One code base. The web version is the desktop app's `src/` as it is:
+  `src/platform/web.js` stands in for the Electron shell (`window.native`),
+  and buttons for things a browser can't do are not shown. There is still no
+  bundler; `tools/build-web.mjs` only copies files, fixes three addresses
+  and writes the list for offline use.
+- Two layouts, chosen by the pointer and the window (`src/ui/layout.js`):
+  tablet (tools on the right, as on a computer) and phone (under 640 px
+  wide: tools at the bottom, a tool's settings in a sheet over them). The
+  desktop app keeps its own layout, also on touch screens, unless
+  *Settings → Layout* says otherwise.
+- Texts for fingers ("tap", not "click") are made from the normal texts by
+  rules, with a list for those that need more (`src/i18n/touch.js`), so
+  there is one set of texts to translate.
+- Designs are kept in IndexedDB. A browser may clear it when a device is
+  short of room; the app asks it not to. At most 10 earlier versions are
+  kept for each design, against more on a computer.
+- Offline: a service worker keeps all files (about 29 MB, 9 MB to download)
+  and serves only one version at a time. A newer version waits for
+  *Restart to update*.
+- Android: a small app of our own around the web version instead of
+  Capacitor or a Trusted Web Activity. It works without a web address,
+  keeps its files inside the APK, and needs no libraries, so Android's
+  build tools are enough (no Gradle). Files go to Downloads/ShaperBuild or
+  the share sheet.
+- On iPhone and iPad the web version on the home screen is the way there:
+  an app needs a paid Apple developer account.
+- Left out on touch devices for now: the AI assistant (its keys are kept by
+  the desktop shell), Google sign-in (it answers to a server on the
+  computer), and opening a slicer directly.

@@ -5,7 +5,7 @@
 <h1 align="center">ShaperBuild</h1>
 
 <p align="center">
-  <b>Free, open-source 3D CAD for Windows, macOS and Linux.</b><br>
+  <b>Free, open-source 3D CAD for Windows, macOS, Linux, tablets and phones.</b><br>
   Sketch, model precise parts, and get them ready for 3D printing — with an AI assistant that builds alongside you.
 </p>
 
@@ -23,7 +23,8 @@
 - **Real CAD:** sketches with constraints and exact sizes, extrude (with taper and twist), revolve, sweep, loft, screw holes, fillet, chamfer, shell, union and subtract, built on the OpenCascade kernel. Every step stays in **History**, so you can change it later.
 - **Made for 3D printing:** checks that parts are solid and fit your printer, then saves 3MF or STL or opens your slicer.
 - **AI assistant:** say what to build and watch it model with the same tools you use, with Claude, Gemini, ChatGPT or a local model. Claude Desktop and other AI apps can build in ShaperBuild too (MCP).
-- **Cloud designs:** sign in to keep designs in the cloud and open them on any computer. Optional: everything else works without an account.
+- **Tablets and phones:** the same app with bigger buttons, made for fingers: as an Android app or in the browser, also without internet.
+- **Cloud designs:** sign in to keep designs in the cloud and open them on any computer, tablet or phone. Optional: everything else works without an account.
 - **Quick to start:** ready-made examples, step-by-step tutorials, SVG import and picture tracing, in English and Norwegian.
 - **Works with other tools:** STEP, STL, 3MF, OBJ, GLB, USDZ, DXF and SVG; 2D drawings as PDF.
 
@@ -39,6 +40,7 @@ Get the installer for your system from the **[latest release](https://github.com
 - **Windows:** `ShaperBuild-Setup-x.y.z.exe` (recommended: it updates itself), or `ShaperBuild-x.y.z-x64.msi` for computers managed by an IT department (Group Policy, Intune…). The MSI tells you when a new version is out but does not install it by itself; use one of the two, not both.
 - **macOS:** `ShaperBuild-x.y.z-arm64.dmg` (Apple Silicon) or `-x64.dmg` (Intel)
 - **Linux:** `.AppImage` or `.deb`
+- **Android tablet or phone:** `ShaperBuild-x.y.z.apk` (see [Tablets and phones](#tablets-and-phones))
 
 Once installed with the `.exe`, ShaperBuild keeps itself up to date.
 
@@ -58,6 +60,32 @@ codesign --force --deep --sign - /Applications/ShaperBuild.app
 
 Then open the app as usual.
 </details>
+
+## Tablets and phones
+
+The same ShaperBuild, laid out for fingers. A tablet looks much like the computer, with bigger buttons. On a phone the tools are at the bottom, a tool's settings slide up over them, and the rest is in the **…** menu. Designs are the same files everywhere: save them to the cloud, or send them as a file.
+
+- **Android 10 or newer:** download the `.apk` from the [latest release](https://github.com/BerdalYe/ShaperBuild/releases/latest) on the device and open it. Android asks once whether your browser may install apps. A newer version is offered in the app; install it over the old one and your designs stay.
+- **iPhone, iPad and everything else:** the web version runs in the browser (Safari from iOS 16.4, or a Chrome, Edge or Firefox from 2023 or later). *Share → Add to Home Screen* gives it an icon and a window of its own. After the first visit it works without internet. (It has to be put on a web address first: see [Web version](#web-version).)
+
+| Fingers | |
+|---|---|
+| Turn the view | Drag with one finger |
+| Move and zoom | Two fingers |
+| Select | Tap · double-tap for the whole body · **Select more** to add to the selection |
+| More choices | Press and hold |
+| Select with a box | Press and hold, then drag |
+| Draw | Drag with a drawing tool, or tap where it starts and type the sizes |
+| Pull a face or an edge | Drag its arrow |
+| See everything | Double-tap beside the design |
+
+Good to know:
+
+- Designs are kept **in the app** (or the browser), on that device. Deleting the app, or the browser's website data, deletes them too, so save important ones to the cloud or as a file.
+- To print, save the 3MF or STL file or **Share** it to your slicer or printer's app.
+- The AI assistant, *Continue with Google* and *Open in* a slicer are only in the desktop app. If you signed up with Google, use *Forgot your password?* to choose a password for the same account.
+- Big designs need more memory than small devices have.
+- A computer with a touch screen can use this layout too: *Settings → Layout*.
 
 ## 3D printing
 
@@ -133,7 +161,7 @@ The geometry engine is [OpenCascade](https://dev.opencascade.org/) (a real B-rep
 
 ## Accounts and cloud designs
 
-Sign in from the home screen (email and password, or Google) to save designs to the cloud and open them on any computer: *File → Save to Cloud*, or the **Cloud designs** list on the home screen. A cloud design saves back to the cloud with Ctrl+S; if it was changed on another computer meanwhile, ShaperBuild asks before replacing it. Only you can see your cloud designs, and *Delete account* removes the account and all of them. Accounts are optional: everything else works without one. To connect your own Supabase project, see [docs/ACCOUNTS.md](docs/ACCOUNTS.md).
+Sign in from the home screen (email and password, or Google) to save designs to the cloud and open them on any computer, tablet or phone: *File → Save to Cloud*, or the **Cloud designs** list on the home screen. A cloud design saves back to the cloud with Ctrl+S; if it was changed on another computer meanwhile, ShaperBuild asks before replacing it. Only you can see your cloud designs, and *Delete account* removes the account and all of them. Accounts are optional: everything else works without one. To connect your own Supabase project, see [docs/ACCOUNTS.md](docs/ACCOUNTS.md).
 
 ## Examples
 
@@ -182,21 +210,28 @@ The server only answers this computer, needs the secret token, and refuses web p
 | Find a tool | Ctrl+K (⌘K on Mac) |
 | Use the last tool again | Enter (or right-click → *Repeat*) |
 | Design history | Shift+H |
-| Touch screen | One finger drags to orbit · two fingers pan and pinch to zoom · tap to click · double-tap a flat face to look at it · long-press then drag to box-select · double-tap the view cube to reset |
-
+| Touch screen | See [Tablets and phones](#tablets-and-phones) |
 | Constraints | Shift+A parallel · Shift+P perpendicular · Shift+V horizontal/vertical · Shift+E equal · Shift+T tangent · Shift+C concentric · Shift+N coincident · Shift+M midpoint · Shift+L lock |
 
 Press **?** or use *Help → Keyboard Shortcuts* in the app to see everything. **Settings → Keyboard shortcuts** switches to an alternative set of keys (V revolve, W sweep, I spline, G polygon, X search, Tab selection filter…) and lets you change any key, or edit them all as JSON. See [DECISIONS.md](docs/DECISIONS.md) for how conflicts are handled. Laptop without a mouse? Use the Orbit and Pan buttons, or set *Settings → Scroll wheel / two-finger swipe* to orbit.
 
 ## Not there yet
 
-IGES, Parasolid and DWG files, AI rendering, tablet and AR apps, sharing designs with a team, and video tutorials. [DECISIONS.md](docs/DECISIONS.md) lists what works differently from the specification and why.
+IGES, Parasolid and DWG files, AI rendering, AR, apps in the App Store and Google Play, sharing designs with a team, and video tutorials. [DECISIONS.md](docs/DECISIONS.md) lists what works differently from the specification and why.
 
 ## Updates
 
 The installed app checks GitHub for new versions. On Windows and Linux it downloads them in the background and shows **Restart to update** in the top bar; on macOS, and for the Windows MSI, it shows a **Download** button instead (self-updating on macOS needs an Apple Developer signature, which the free build does not have, and MSI installs are normally updated by whoever manages the computer). Turn checks off in Settings, or use *Help → Check for Updates…*.
 
 To publish a new version, push a tag like `v2.1.0` (or create a release with that tag on GitHub). CI builds the installers, uses the tag as the version, and attaches the files the updater needs.
+
+### Android app
+
+Android only installs an update that is signed with the same key as the version before it, so the release needs that key. Add two repository secrets (*Settings → Secrets and variables → Actions*): `ANDROID_KEYSTORE_BASE64`, the key file as base64 text, and `ANDROID_KEYSTORE_PASSWORD`. **Keep a copy of the key file and its password somewhere safe:** without them nobody can update the app on people's devices. Without the secrets the release has no `.apk`.
+
+### Web version
+
+`npm run web` puts it in `dist-web/`: plain files for any web server. To have GitHub host it for free, choose **GitHub Actions** as the source under *Settings → Pages*. After that every release also updates the web version, and *Actions → Web version → Run workflow* does it straight away.
 
 ## Run from source
 
@@ -212,6 +247,8 @@ npm start
 | `npm test` | Unit tests and geometry kernel tests (runs OpenCascade in Node) |
 | `npm run test:e2e` | Drives the real app through sketching, modelling, STL import, save/open and export. On Linux run it with `xvfb-run -a`. Screenshots go to `test-output/`. |
 | `npm run dist` | Builds an installer for your system into `dist/` |
+| `npm run web` | Builds the version for browsers into `dist-web/` |
+| `npm run android` | Builds the Android app into `dist/`. Needs a JDK (17 or newer) and the Android SDK (`ANDROID_HOME`, with `build-tools` and `platforms;android-35`) |
 | `npm run vendor` | Refreshes the files copied into `src/vendor/` after upgrading three or manifold-3d |
 | `node tools/i18n-extract.mjs` | Lists English text that has no Norwegian translation yet |
 
@@ -227,13 +264,15 @@ src/
   fileops.js     open / save / import / export
   core/          pure logic: units & expressions, 2D geometry, constraint solver, planes, document + undo, file formats, languages
   i18n/          translations (nb.js: Norwegian bokmål; electron/i18n.cjs has the native menus)
+  platform/      what the desktop shell does, for browsers and Android (files on the device, sharing, accounts)
   kernel/        geometry kernel (OpenCascade + Manifold) running in a Web Worker
   view/          three.js viewport: camera, grid, view cube, GPU picking, bodies, sketches, overlays
   tools/         interactive tools (select, sketch, modelling, transform, measure, section)
   ai/            tools for AI assistants (tools.json: names, descriptions, inputs)
-  ui/            panels: items, tools menu, tool options, context bar, dialogs, home screen
+  ui/            panels: items, tools menu, tool options, context bar, dialogs, home screen, touch layout
+android/         the Android app around the web version (Java, no libraries)
 tests/           unit, kernel and end-to-end tests
-tools/           helper scripts (i18n-extract.mjs lists text that still needs a translation)
+tools/           helper scripts, and the web and Android builds
 build/           app icon
 ```
 
