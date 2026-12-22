@@ -10,7 +10,7 @@ import { planeFrame, to2D } from './plane.js';
 
 // Kernel operations recorded as replayable steps. Everything else that
 // makes bodies (imports) becomes a fixed "base" step.
-export const RECORDED = new Set(['extrude', 'revolve', 'sweep', 'loft', 'fillet', 'chamfer', 'shell', 'draft', 'boolean', 'split', 'transform', 'mirror', 'pattern', 'primitive', 'meshToSolid', 'emboss']);
+export const RECORDED = new Set(['extrude', 'revolve', 'sweep', 'loft', 'fillet', 'chamfer', 'shell', 'draft', 'boolean', 'split', 'transform', 'mirror', 'pattern', 'primitive', 'meshToSolid', 'emboss', 'hole']);
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -438,6 +438,14 @@ const PARAMS = {
     ['union', 'toggle', 'Join copy and original'],
   ],
   emboss: [['height', 'length', 'Height (minus engraves)', 'nonzero']],
+  hole: [
+    ['diameter', 'length', 'Diameter', 'positive'],
+    ['through', 'toggle', 'All the way through'],
+    ['depth', 'length', 'Depth', 'positive'],
+    ['headDiameter', 'length', 'Head diameter', 'positive'],
+    ['headDepth', 'length', 'Head depth', 'positive'],
+    ['angle', 'angle', 'Cone angle', 'positive'],
+  ],
   pattern: [
     ['count', 'count', 'Copies'],
     ['spacing', 'length', 'Spacing', 'nonzero'],
@@ -502,6 +510,7 @@ export function editableParams(f) {
   if (call.method === 'transform' && !a.move && !a.scale && !a.turn) return [];
   return (PARAMS[call.method] || [])
     .filter(([key]) => getPath(a, key) !== undefined)
+    .filter(([key]) => !(call.method === 'hole' && key === 'depth' && a.through))
     .filter(([key]) => !(call.method === 'pattern' && key === (a.kind === 'circular' ? 'spacing' : 'angle')))
     .map(([key, type, label, check]) => ({ key, type, label, value: getPath(a, key), check: check || (type === 'count' ? 'count' : 'any') }));
 }

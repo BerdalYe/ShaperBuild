@@ -121,6 +121,14 @@ differently on purpose, the choice is written down here.
   clicked). The copies are ordinary curves; there is no pattern constraint
   keeping them related.
 
+- **Round corner** works where two straight lines meet. The sharp corner
+  stays as a construction point, so sizes measured to it still hold; a
+  line's length becomes the distance between its old ends. Constraints
+  that can no longer be true are removed.
+- **Offset** treats lines and arcs that touch as one outline: corners meet
+  again, and pieces that no longer have room disappear. The new curves are
+  ordinary curves; they do not follow the old ones.
+
 ## Construction planes and axes
 
 - Plane types: Offset (as before), Midplane (between two flat things;
@@ -169,6 +177,10 @@ differently on purpose, the choice is written down here.
 - **Keep the originals**: Union makes a new body and leaves the bodies it
   joined; Subtract and Intersect can keep the bodies they change, the
   tool bodies, or both.
+- **Hole** uses the usual metric sizes: a medium fit for screws that slide
+  through and the tap drill size for screws that bite. Sizes for heat-set
+  inserts differ between makers: check the box they came in, and choose
+  *Own size* if it says another.
 - Chamfer with **two distances** measures the first along the face next to
   the edge that the geometry engine lists first.
 
@@ -259,6 +271,10 @@ differently on purpose, the choice is written down here.
 - Versions are kept on this computer only (the last 30 per design, in the
   app's data folder). Restoring keeps the current file as a version too.
   There is no cloud sync, sharing or team spaces.
+- SVG: circles, round arcs and ellipses stay what they are; other curves
+  become splines through points on the curve. Text, pictures and shapes
+  hidden with a style sheet are not read. DXF: blocks are placed as
+  ordinary curves; texts, hatches and dimensions are skipped (and counted).
 - "Move to the bin" uses the system's recycle bin, so it can be undone
   there. The open design cannot be binned.
 

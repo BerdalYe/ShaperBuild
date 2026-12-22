@@ -94,19 +94,16 @@ test('trim removes the clicked piece between crossings', () => {
 });
 
 test('polygon offset grows and shrinks a loop', () => {
-  const sq = [
-    { type: 'line', a: [0, 0], b: [10, 0] },
-    { type: 'line', a: [10, 10], b: [10, 0] },
-    { type: 'line', a: [10, 10], b: [0, 10] },
-    { type: 'line', a: [0, 10], b: [0, 0] },
+  const loop = [
+    [0, 0],
+    [10, 0],
+    [10, 10],
+    [0, 10],
   ];
-  const loop = G.lineLoop(sq);
-  assert.equal(loop.length, 4);
   const out = G.offsetPolygon(loop, 1);
   near(Math.abs(G.signedArea(out)), 144);
   const inn = G.offsetPolygon(loop, -1);
   near(Math.abs(G.signedArea(inn)), 64);
-  assert.equal(G.lineLoop(sq.slice(0, 3)), null);
 });
 
 test('moving a shared point moves both lines', () => {

@@ -20,7 +20,7 @@
 
 ## Highlights
 
-- **Real CAD:** sketches with constraints and exact sizes, extrude (with taper and twist), revolve, sweep, loft, fillet, chamfer, shell, union and subtract, built on the OpenCascade kernel. Every step stays in **History**, so you can change it later.
+- **Real CAD:** sketches with constraints and exact sizes, extrude (with taper and twist), revolve, sweep, loft, screw holes, fillet, chamfer, shell, union and subtract, built on the OpenCascade kernel. Every step stays in **History**, so you can change it later.
 - **Made for 3D printing:** checks that parts are solid and fit your printer, then saves 3MF or STL or opens your slicer.
 - **AI assistant:** say what to build and watch it model with the same tools you use, with Claude, Gemini, ChatGPT or a local model. Claude Desktop and other AI apps can build in ShaperBuild too (MCP).
 - **Cloud designs:** sign in to keep designs in the cloud and open them on any computer. Optional: everything else works without an account.
@@ -97,7 +97,7 @@ Finding your way around:
 
 ## What it does
 
-**Sketch** – Line, Rectangle (corner, centre or 3 points), Circle, Arc, Polygon (or **Star**, with any number of points), Spline (through points or shaped by control points), Ellipse, **Text**, Point, Trim, Offset, Pattern (rows, grids or around a point), Project and Construction lines. Click the grid, any flat face, a reference plane, a picture or an existing sketch to draw on it. Points snap to ends, midpoints, centers, body corners, alignments and the grid. Start typing while drawing to enter exact sizes (Tab moves between boxes, Enter applies). Closed shapes turn into regions you can click.
+**Sketch** – Line, Rectangle (corner, centre or 3 points), Circle, Arc, Polygon (or **Star**, with any number of points), Spline (through points or shaped by control points), Ellipse, **Text**, Point, Trim, **Round corner** (rounds or cuts the corners of a shape; its sizes stay as they are), Offset (a whole outline or single curves, with corners that still meet), Pattern (rows, grids or around a point), Project and Construction lines. Click the grid, any flat face, a reference plane, a picture or an existing sketch to draw on it. Points snap to ends, midpoints, centers, body corners, alignments and the grid. Start typing while drawing to enter exact sizes (Tab moves between boxes, Enter applies). Closed shapes turn into regions you can click.
 
 **Text** – Type a name or label, pick Bold, Regular or any font file, set the letter height and click where it goes. The letters come out selected, so pressing E raises them (or a negative height engraves them).
 
@@ -105,7 +105,7 @@ Finding your way around:
 
 **Constraints and dimensions** – Sizes you type become dimensions you can click and change later; the sketch follows. Click a shape (or a sketch in Items) and its **Width**, **Height** and diameters appear in the bar at the bottom: type a new size and the sketch, and every body made from it, follows. Or just **drag**: pull a side of a shape to stretch it, a corner to change width and height at once, or the rim of a circle to change its size. Grab the inside of a shape (or a circle's centre) to move just that shape. The size labels count along, and bodies made from the sketch follow when you let go. Sizes typed with a variable stay as they are. Curves the constraints hold completely in place turn green. Lines drawn level or upright stay that way, and rectangles stay rectangles when you drag them. Select curves or points and use **Constrain** for parallel, perpendicular, equal, tangent, concentric, midpoint, on-curve, coincident, symmetric, lock/unlock, disconnect, angle and distance. The **Dimension** tool (D) adds lengths, diameters, radii and distances.
 
-**Model** – Extrude (also push/pull of faces: grow a body or cut into it; with a **taper**, a **twist** and a different **size at the end** for twisted and tapering shapes, a **start offset**, **up to** a face or plane, or **through everything**), Revolve (also as a **helix** for springs and threads), Sweep (with **twist** and a different **size at the end**, for twisted vases, screws and tapers), Loft, Fillet, Chamfer (one or **two distances**; when some edges are too short for the size, the rest are still rounded and you are told how many were left), Shell, Draft, Split, Union, Subtract and Intersect (each can **keep the originals**). Every tool shows a live preview before you apply it. Select a region or face and drag its blue arrow to extrude directly.
+**Model** – Extrude (also push/pull of faces: grow a body or cut into it; with a **taper**, a **twist** and a different **size at the end** for twisted and tapering shapes, a **start offset**, **up to** a face or plane, or **through everything**), Revolve (also as a **helix** for springs and threads), Sweep (with **twist** and a different **size at the end**, for twisted vases, screws and tapers), Loft, Fillet, Chamfer (one or **two distances**; when some edges are too short for the size, the rest are still rounded and you are told how many were left), **Hole** (click flat faces to make holes for M2 to M12 screws that slide through, screw in or go in a heat-set insert; plain, with a step for the screw head or countersunk; right through or to a depth), Shell, Draft, Split, Union, Subtract and Intersect (each can **keep the originals**). Every tool shows a live preview before you apply it. Select a region or face and drag its blue arrow to extrude directly.
 
 **Wrap & Emboss** – Put text or a logo on a part: pick the sketch shapes and a face, and raise or engrave them. It works on flat faces, round ones (a cup, a can, a handle — outside or inside), balls, cones, rings and free-form surfaces. On round faces the shapes are rolled on without stretching; on balls and other curved faces they keep their size where the sketch faces the surface and bend with it further out.
 
@@ -127,7 +127,7 @@ Finding your way around:
 
 **STL and mesh files** – Import STL (binary or text), OBJ and 3MF. Meshes can be moved, scaled, mirrored, patterned and combined with solids (union / subtract / intersect). *Mesh → Solid* turns a mesh into an editable solid, merging flat triangles into real faces so you can push/pull and fillet them.
 
-**Files** – Save designs as `.shaperbuild`. Every save keeps the version before it: *File → Versions…* lists them and restores any one as the latest. On the home screen, the **⋯** menu on a design renames, duplicates, shows versions or moves it to the bin. Export STL, 3MF, OBJ (with a colour file), STEP, **GLB** (with colours and textures, for web and 3D viewers), **USDZ** (AR on iPhone and iPad), DXF (sketches, for laser cutters) and PNG images. Import STEP, DXF and **SVG** (each becomes a sketch at its real size) and pictures (PNG, JPG, WebP, GIF, BMP). Autosave with crash recovery. Drag and drop files onto the window. Unlimited undo/redo: the undo button says what it will undo, and right-clicking it lists the latest changes so you can go back several at once.
+**Files** – Save designs as `.shaperbuild`. Every save keeps the version before it: *File → Versions…* lists them and restores any one as the latest. On the home screen, the **⋯** menu on a design renames, duplicates, shows versions or moves it to the bin. Export STL, 3MF, OBJ (with a colour file), STEP, **GLB** (with colours and textures, for web and 3D viewers), **USDZ** (AR on iPhone and iPad), DXF (sketches, for laser cutters) and PNG images. Import STEP, DXF (with its blocks) and **SVG** (each becomes a sketch at its real size, with circles and round corners you can still change) and pictures (PNG, JPG, WebP, GIF, BMP). Autosave with crash recovery. Drag and drop files onto the window. Unlimited undo/redo: the undo button says what it will undo, and right-clicking it lists the latest changes so you can go back several at once.
 
 The geometry engine is [OpenCascade](https://dev.opencascade.org/) (a real B-rep CAD kernel, through `replicad-opencascadejs`), with [Manifold](https://github.com/elalish/manifold) for mesh booleans.
 
@@ -180,6 +180,7 @@ The server only answers this computer, needs the secret token, and refuses web p
 | Tools | L line · R rectangle · C circle · A arc · P polygon · B spline · T trim · D dimension · E extrude · Q revolve · F fillet · H shell · U union · M move · K measure · X section |
 | Undo / redo | Ctrl+Z / Ctrl+Y (⌘ on Mac) |
 | Find a tool | Ctrl+K (⌘K on Mac) |
+| Use the last tool again | Enter (or right-click → *Repeat*) |
 | Design history | Shift+H |
 | Touch screen | One finger drags to orbit · two fingers pan and pinch to zoom · tap to click · double-tap a flat face to look at it · long-press then drag to box-select · double-tap the view cube to reset |
 

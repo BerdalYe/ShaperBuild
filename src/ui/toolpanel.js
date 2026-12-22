@@ -12,6 +12,7 @@ export class ToolPanel {
     this.app = app;
     this.spec = null;
     this.inputs = new Map();
+    this.fieldEls = new Map();
   }
 
   get units() {
@@ -80,7 +81,17 @@ export class ToolPanel {
     // A value set another way (dragging an arrow) drops the link.
     if (this.exprs?.[key] && Math.abs(value - this.exprValues[key]) > 1e-9) delete this.exprs[key];
     const inp = this.inputs.get(key);
-    if (inp && document.activeElement !== inp) inp.value = this.exprs?.[key] || this.format(f, value);
+    if (f?.type === 'select') {
+      if (inp) inp.value = value;
+    } else if (inp && document.activeElement !== inp) inp.value = this.exprs?.[key] || this.format(f, value);
+  }
+
+  // Take a field away without building the panel again (that would disturb
+  // a number being typed).
+  hideField(key) {
+    const f = this.spec?.fields.find((x) => x.key === key);
+    if (f) f.hidden = true;
+    this.fieldEls.get(key)?.remove();
   }
 
   format(f, v) {
@@ -100,6 +111,7 @@ export class ToolPanel {
     const s = this.spec;
     clear(this.el);
     this.inputs.clear();
+    this.fieldEls.clear();
     const head = h('div.tp-head', { html: `${s.icon ? icon(s.icon) : ''}<span class="title">${t(s.title)}</span>` });
     const closeBtn = h('button.tb-btn', { title: 'Cancel (Esc)', html: icon('close') });
     closeBtn.style.height = closeBtn.style.minWidth = '26px';
@@ -109,7 +121,9 @@ export class ToolPanel {
     if (s.hint) body.append(h('div.tp-hint', { html: s.hint }));
     for (const f of s.fields || []) {
       if (f.hidden) continue;
-      body.append(this.field(f));
+      const el = this.field(f);
+      if (f.key) this.fieldEls.set(f.key, el);
+      body.append(el);
     }
     if (s.error) body.append(h('div.tp-error', { text: s.error }));
     if (s.error && s.errorAction) body.append(h('button.btn.tp-error-fix', { text: s.errorAction.label, onClick: () => s.errorAction.run() }));
@@ -240,6 +254,7 @@ export class ToolPanel {
       case 'select': {
         const sel = h('select');
         for (const o of f.options) sel.append(h('option', { value: o.value, text: o.label, selected: o.value === f.value }));
+        this.inputs.set(f.key, sel);
         sel.addEventListener('change', () => change(sel.value));
         return h('div.tp-field', h('label', { text: f.label }), h('div.ctrl', sel));
       }

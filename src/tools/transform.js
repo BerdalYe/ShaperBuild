@@ -63,6 +63,8 @@ export class TransformTool extends OpTool {
     // Letting go of the gizmo saves the move; the tool stays open for the next one.
     this.controls.addEventListener('mouseUp', () => (this.pending = this.commitDrag()));
     this.offCam = vp.on('camera', () => {
+      // The arrows snap to the grid on screen, which follows the zoom.
+      if (this.snapStep !== vp.grid.step) this.applySnap();
       if (this.controls.camera !== vp.camera) this.controls.camera = vp.camera;
     });
     this.setupPivot();
@@ -122,6 +124,7 @@ export class TransformTool extends OpTool {
 
   applySnap() {
     const snap = this.app.settings.snap;
+    this.snapStep = this.app.vp.grid.step;
     this.controls.setTranslationSnap(snap ? this.app.vp.grid.step : null);
     this.controls.setRotationSnap(snap ? 15 * DEG : null);
   }
@@ -240,8 +243,14 @@ export class TransformTool extends OpTool {
 
   async apply() {
     if (!this.ready()) return toast('Select bodies, sketches, planes or images to move', { type: 'error' });
-    await this.pending;
-    if (await this.commit()) this.done();
+    if (this.applying) return;
+    this.applying = true;
+    try {
+      await this.pending;
+      if (await this.commit()) this.done();
+    } finally {
+      this.applying = false;
+    }
   }
 
   async commitDrag() {

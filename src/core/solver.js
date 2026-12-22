@@ -18,7 +18,7 @@
 //   { type: 'symmetric', p, p2, e }      (p and p2 mirrored across line e)
 // Point names: line a/b, circle & arc c, arc s/e (start/end), point p,
 // spline p0…pn.
-import { freeVariables } from './dof.js';
+import { freeVariables, independentGroups } from './dof.js';
 
 const TAU = Math.PI * 2;
 
@@ -333,6 +333,19 @@ export function residuals(V, c, entities) {
         P = roundAcc(V, c.e);
       }
       if (L && P) {
+        const touch = sharedEnd(entities, c);
+        if (touch) {
+          // They meet end to end: the radius there stands square on the line.
+          // (Asking for the distance says little about where along the line
+          // they meet, and the end could creep.)
+          const p = V.point(touch);
+          add([...L.vars, ...P.vars, ...p.vars], (x) => {
+            const d = sub2(L.b(x), L.a(x));
+            const q = p.get(x);
+            return ((P.c(x)[0] - q[0]) * d[0] + (P.c(x)[1] - q[1]) * d[1]) / len2(d);
+          });
+          break;
+        }
         add([...L.vars, ...P.vars], (x) => {
           const a = L.a(x);
           const d = sub2(L.b(x), a);
@@ -423,11 +436,32 @@ export function residuals(V, c, entities) {
   return R;
 }
 
+// Where the ends of two curves already meet: the point of the line, or null.
+function sharedEnd(entities, c) {
+  const [a, b] = [c.e, c.e2].map((id) => entities.find((e) => e.id === id));
+  const line = a?.type === 'line' ? a : b;
+  const arc = line === a ? b : a;
+  if (line?.type !== 'line' || arc?.type !== 'arc') return null;
+  const ends = entityPoints(arc).slice(1);
+  for (const p of entityPoints(line)) if (ends.some((q) => Math.hypot(q.at[0] - p.at[0], q.at[1] - p.at[1]) < 1e-6)) return { e: line.id, p: p.p };
+  return null;
+}
+
+// The constraints that hold for the curves as they are.
+export function holding(entities, constraints, tolerance = 1e-6) {
+  const V = new Vars(entities);
+  return constraints.filter((c) => {
+    const R = residuals(V, c, entities);
+    return !!R && R.every((r) => Math.abs(r.f(V.x)) < tolerance * V.x.reduce((m, v) => Math.max(m, Math.abs(v)), 1));
+  });
+}
+
 // ---- least squares -------------------------------------------------------
 
-// rows: [{ vars, f, w }]. Minimises sum (w f)^2 starting from x (in place).
-function levenberg(x, rows, { iterations = 60, tol = 1e-12 } = {}) {
-  const n = x.length;
+// rows: [{ vars, f, w }]. Minimises sum (w f)^2 starting from x (in place),
+// changing only `vars` (all of the rows' values are among them).
+function levenberg(x, rows, vars, { iterations = 60, tol = 1e-12 } = {}) {
+  const n = vars.length;
   let mu = 1e-3;
   const cost = (xx) => {
     let s = 0;
@@ -435,12 +469,21 @@ function levenberg(x, rows, { iterations = 60, tol = 1e-12 } = {}) {
     return s;
   };
   let c0 = cost(x);
-  const A = new Float64Array(n * n);
+  if (c0 <= tol) return c0;
+  // Values next to each other in the sketch get numbers next to each other,
+  // so the matrix is empty away from its diagonal and stays quick to solve.
+  const order = nearbyOrder(rows, vars);
+  const at = new Map(order.map((v, i) => [v, i]));
+  const A = new Skyline(
+    n,
+    rows.map((r) => r.vars.map((v) => at.get(v))),
+  );
   const g = new Float64Array(n);
-  const scale = Math.max(1, ...x.map(Math.abs));
+  let scale = 1;
+  for (const v of vars) scale = Math.max(scale, Math.abs(x[v]));
   for (let it = 0; it < iterations && c0 > tol; it++) {
-    // Normal equations (JᵀJ + μD) δ = -Jᵀr; sketches are small, so dense.
-    A.fill(0);
+    // Normal equations (JᵀJ + damping) δ = -Jᵀr.
+    A.clear();
     g.fill(0);
     for (const r of rows) {
       const f0 = r.w * r.f(x);
@@ -459,35 +502,36 @@ function levenberg(x, rows, { iterations = 60, tol = 1e-12 } = {}) {
       }
       for (let i = 0; i < vs.length; i++) {
         if (J[i] === 0) continue;
-        const row = vs[i] * n;
-        g[vs[i]] += J[i] * f0;
-        for (let j = 0; j < vs.length; j++) A[row + vs[j]] += J[i] * J[j];
+        const p = at.get(vs[i]);
+        g[p] += J[i] * f0;
+        for (let j = 0; j < vs.length; j++) {
+          const q = at.get(vs[j]);
+          if (q <= p) A.add(p, q, J[i] * J[j]);
+        }
       }
     }
     let improved = false;
     let stepSize = 0;
     for (let tries = 0; tries < 10; tries++) {
-      const M = A.slice();
-      for (let i = 0; i < n; i++) M[i * n + i] += mu * (A[i * n + i] + 1e-9) + 1e-14;
-      const d = cholesky(M, g, n);
+      const d = A.solve(g, mu);
       if (!d) {
         mu *= 10;
         continue;
       }
-      const xn = x.slice();
+      const old = order.map((v) => x[v]);
       stepSize = 0;
       for (let i = 0; i < n; i++) {
-        xn[i] -= d[i];
+        x[order[i]] -= d[i];
         stepSize = Math.max(stepSize, Math.abs(d[i]));
       }
-      const c1 = cost(xn);
+      const c1 = cost(x);
       if (c1 < c0) {
-        for (let i = 0; i < n; i++) x[i] = xn[i];
         c0 = c1;
         mu = Math.max(mu / 4, 1e-12);
         improved = true;
         break;
       }
+      for (let i = 0; i < n; i++) x[order[i]] = old[i];
       mu *= 6;
     }
     // Stop when nothing improves or the steps become negligible.
@@ -496,34 +540,95 @@ function levenberg(x, rows, { iterations = 60, tol = 1e-12 } = {}) {
   return c0;
 }
 
-// Solves M d = b for symmetric positive definite M (Cholesky).
-function cholesky(M, b, n) {
-  const L = M;
-  for (let j = 0; j < n; j++) {
-    let s = L[j * n + j];
-    for (let k = 0; k < j; k++) s -= L[j * n + k] * L[j * n + k];
-    if (s <= 0) return null;
-    const d = Math.sqrt(s);
-    L[j * n + j] = d;
-    for (let i = j + 1; i < n; i++) {
-      let t = L[i * n + j];
-      for (let k = 0; k < j; k++) t -= L[i * n + k] * L[j * n + k];
-      L[i * n + j] = t / d;
+// The values ordered so that those sharing an equation are close together
+// (Cuthill–McKee: outwards from the value with the fewest neighbours).
+function nearbyOrder(rows, vars) {
+  const near = new Map(vars.map((v) => [v, new Set()]));
+  for (const r of rows) for (const a of r.vars) for (const b of r.vars) if (a !== b) near.get(a).add(b);
+  const degree = (v) => near.get(v).size;
+  const seen = new Set();
+  const out = [];
+  for (const start of [...vars].sort((a, b) => degree(a) - degree(b))) {
+    if (seen.has(start)) continue;
+    seen.add(start);
+    const queue = [start];
+    for (let i = 0; i < queue.length; i++) {
+      out.push(queue[i]);
+      const next = [...near.get(queue[i])].filter((v) => !seen.has(v)).sort((a, b) => degree(a) - degree(b));
+      for (const v of next) {
+        seen.add(v);
+        queue.push(v);
+      }
     }
   }
-  const y = new Float64Array(n);
-  for (let i = 0; i < n; i++) {
-    let s = b[i];
-    for (let k = 0; k < i; k++) s -= L[i * n + k] * y[k];
-    y[i] = s / L[i * n + i];
+  return out.reverse();
+}
+
+// A symmetric matrix stored row by row from each row's first used column to
+// the diagonal. Its Cholesky factor fits in the same places.
+class Skyline {
+  // sets: groups of indices whose crossings are used.
+  constructor(n, sets) {
+    this.n = n;
+    this.first = Int32Array.from({ length: n }, (_, i) => i);
+    for (const s of sets) {
+      let lo = Infinity;
+      for (const i of s) lo = Math.min(lo, i);
+      for (const i of s) this.first[i] = Math.min(this.first[i], lo);
+    }
+    // Position of row i's column 0 (columns before `first` are not stored).
+    this.row = new Int32Array(n);
+    let size = 0;
+    for (let i = 0; i < n; i++) {
+      this.row[i] = size - this.first[i];
+      size += i - this.first[i] + 1;
+    }
+    this.data = new Float64Array(size);
+    this.factor = new Float64Array(size);
   }
-  const out = new Float64Array(n);
-  for (let i = n - 1; i >= 0; i--) {
-    let s = y[i];
-    for (let k = i + 1; k < n; k++) s -= L[k * n + i] * out[k];
-    out[i] = s / L[i * n + i];
+
+  clear() {
+    this.data.fill(0);
   }
-  return out;
+
+  add(i, j, v) {
+    this.data[this.row[i] + j] += v;
+  }
+
+  // Solves (M + damping) d = b; null if it is not positive definite.
+  solve(b, mu) {
+    const { n, first, row, factor: L } = this;
+    L.set(this.data);
+    // Hold every value back alike. (Scaled by each value's own weight, steps
+    // would favour the values that matter least and wander off.)
+    let big = 0;
+    for (let i = 0; i < n; i++) big = Math.max(big, L[row[i] + i]);
+    for (let i = 0; i < n; i++) L[row[i] + i] += mu * (L[row[i] + i] + big) + 1e-14;
+    for (let i = 0; i < n; i++) {
+      const ri = row[i];
+      for (let j = first[i]; j < i; j++) {
+        const rj = row[j];
+        let s = L[ri + j];
+        for (let k = Math.max(first[i], first[j]); k < j; k++) s -= L[ri + k] * L[rj + k];
+        L[ri + j] = s / L[rj + j];
+      }
+      let s = L[ri + i];
+      for (let k = first[i]; k < i; k++) s -= L[ri + k] * L[ri + k];
+      if (!(s > 0)) return null;
+      L[ri + i] = Math.sqrt(s);
+    }
+    const out = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      let s = b[i];
+      for (let k = first[i]; k < i; k++) s -= L[row[i] + k] * out[k];
+      out[i] = s / L[row[i] + i];
+    }
+    for (let i = n - 1; i >= 0; i--) {
+      out[i] /= L[row[i] + i];
+      for (let k = first[i]; k < i; k++) out[k] -= L[row[i] + k] * out[i];
+    }
+    return out;
+  }
 }
 
 // ---- public API ----------------------------------------------------------
@@ -549,26 +654,38 @@ export function solveSketch(entities, constraints = [], { drags = [], tolerance 
   }
   const x = V.x.slice();
   if (!hard.length && !drags.length) return { ok: true, entities, constraints: kept, residual: 0 };
-  // Phase 1: follow the drag targets while honouring constraints.
-  if (drags.length) {
-    const rows = hard.map((r) => ({ ...r, w: 100 }));
-    for (const d of drags) {
-      const p = V.point(d.ref);
-      if (!p) continue;
-      rows.push({ vars: p.vars, f: (xx) => p.get(xx)[0] - d.to[0], w: 1 });
-      rows.push({ vars: p.vars, f: (xx) => p.get(xx)[1] - d.to[1], w: 1 });
+  // Shapes that nothing ties together are worked out one at a time, and the
+  // ones that are fine as they are stay untouched.
+  const pulls = drags.map((d) => ({ p: V.point(d.ref), to: d.to })).filter((d) => d.p);
+  const groups = independentGroups(
+    hard,
+    x.length,
+    pulls.map((d) => d.p.vars),
+  );
+  const pulled = new Map();
+  for (const d of pulls) pulled.set(d.p.vars[0], [...(pulled.get(d.p.vars[0]) || []), d]);
+  for (const g of groups) {
+    const mine = g.vars.flatMap((v) => pulled.get(v) || []);
+    if (!mine.length && g.rows.every((r) => Math.abs(r.f(x)) < 1e-12)) continue;
+    // Phase 1: follow the drag targets while honouring constraints.
+    if (mine.length) {
+      const rows = g.rows.map((r) => ({ ...r, w: 100 }));
+      for (const { p, to } of mine) {
+        rows.push({ vars: p.vars, f: (xx) => p.get(xx)[0] - to[0], w: 1 });
+        rows.push({ vars: p.vars, f: (xx) => p.get(xx)[1] - to[1], w: 1 });
+      }
+      // Light pull towards the old shape so unrelated geometry stays put.
+      for (const i of g.vars) rows.push({ vars: [i], f: (xx) => xx[i] - x0[i], w: 1e-3 });
+      levenberg(x, rows, g.vars, { iterations: 80 });
     }
-    // Light pull towards the old shape so unrelated geometry stays put.
-    for (let i = 0; i < x.length; i++) rows.push({ vars: [i], f: (xx) => xx[i] - x0[i], w: 1e-3 });
-    levenberg(x, rows, { iterations: 80 });
+    // Phase 2: land exactly on the constraints with minimal movement.
+    const x1 = x.slice();
+    const rows2 = g.rows.map((r) => ({ ...r, w: 1 }));
+    for (const i of g.vars) rows2.push({ vars: [i], f: (xx) => xx[i] - x1[i], w: 1e-5 });
+    levenberg(x, rows2, g.vars, { iterations: 100, tol: 1e-26 });
   }
-  // Phase 2: land exactly on the constraints with minimal movement.
-  const x1 = x.slice();
-  const rows2 = hard.map((r) => ({ ...r, w: 1 }));
-  for (let i = 0; i < x.length; i++) rows2.push({ vars: [i], f: (xx) => xx[i] - x1[i], w: 1e-5 });
-  levenberg(x, rows2, { iterations: 100, tol: 1e-26 });
-  const residual = Math.max(0, ...hard.map((r) => Math.abs(r.f(x))));
-  const ok = residual < tolerance * Math.max(1, ...x.map(Math.abs));
+  const residual = hard.reduce((m, r) => Math.max(m, Math.abs(r.f(x))), 0);
+  const ok = residual < tolerance * x.reduce((m, v) => Math.max(m, Math.abs(v)), 1);
   // Make coincident points exactly equal again (removes solver round-off).
   for (const g of coincidentGroups(entities)) {
     const settable = g
@@ -591,7 +708,7 @@ export function definedEntities(entities, constraints = []) {
   const out = new Set();
   if (!constraints.length) return out;
   const V = new Vars(entities);
-  if (!V.x.length || V.x.length > 800) return out;
+  if (!V.x.length) return out;
   const rows = [];
   for (const c of constraints) {
     const R = residuals(V, c, entities);

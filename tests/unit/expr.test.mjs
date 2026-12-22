@@ -86,5 +86,8 @@ test('variable names', () => {
   assert.ok(nameProblem('__x'));
   assert.ok(nameProblem('mm'));
   assert.ok(nameProblem('sin'));
+  // Units are read in any case, so these would never be seen as variables.
+  for (const name of ['M', 'MM', 'In', 'Ft']) assert.ok(nameProblem(name), name);
+  assert.deepEqual([...referencedNames('2 * # width')], [], 'text that cannot be read uses nothing');
   assert.ok(nameProblem('a'.repeat(101)));
 });

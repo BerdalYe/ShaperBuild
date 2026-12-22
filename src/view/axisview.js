@@ -51,6 +51,7 @@ export class AxisView {
   }
 
   setHighlight(color) {
+    this.highlight = color;
     this.mat.color.set(color || this.ctx.theme.axisRef || this.ctx.theme.preview);
     this.mat.linewidth = color ? 2.4 : 1.6;
   }

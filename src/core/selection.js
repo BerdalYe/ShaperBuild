@@ -110,9 +110,9 @@ export class Selection extends Emitter {
 }
 
 function clean(it) {
-  const { point, world, normal, ...rest } = it;
-  const out = { ...rest };
-  if (it.kind === 'spoint') out.point = point;
-  if (point && it.kind !== 'spoint') out.at = point;
+  const out = { ...it };
+  delete out.world;
+  delete out.normal;
+  if (it.kind !== 'spoint') delete out.point;
   return out;
 }

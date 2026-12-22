@@ -1,9 +1,11 @@
 // Bridge between the sandboxed renderer and the main process.
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('native', {
   openDialog: (opts) => ipcRenderer.invoke('dialog:open', opts),
   saveDialog: (opts) => ipcRenderer.invoke('dialog:save', opts),
+  // Where a file dropped on the window lives on disk.
+  pathOf: (file) => webUtils.getPathForFile(file),
   readFile: (file) => ipcRenderer.invoke('fs:read', file),
   writeFile: (file, data) => ipcRenderer.invoke('fs:write', file, data),
   getRecent: () => ipcRenderer.invoke('recent:get'),

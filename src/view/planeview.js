@@ -49,6 +49,7 @@ export class PlaneView {
   }
 
   setHighlight(color) {
+    this.highlight = color;
     const theme = this.ctx.theme;
     const c = color || theme.preview;
     this.fillMat.color.set(c);

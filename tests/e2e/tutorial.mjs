@@ -140,7 +140,9 @@ try {
   assert.equal(await A(() => document.activeElement?.classList.contains('ts-input')), true);
   await win.keyboard.type('round');
   await win.waitForTimeout(100);
-  assert.equal((await win.locator('.ts-row').first().innerText()).split('\n')[0], 'Fillet');
+  // The sketch tool is named after it; Fillet has it as a keyword.
+  const found = (await win.locator('.ts-row').allInnerTexts()).map((s) => s.split('\n')[0]);
+  assert.deepEqual(found.slice(0, 2), ['Round corner', 'Fillet']);
   await shot(win, '66-search');
   await win.keyboard.press('Escape');
   await win.keyboard.press('Control+k');

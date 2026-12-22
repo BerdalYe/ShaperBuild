@@ -16,11 +16,21 @@ export class KernelClient extends Emitter {
     this.worker.onmessage = (e) => this.onMessage(e.data);
     this.worker.onerror = (e) => {
       this._rejectReady(new Error(e.message || 'The geometry engine failed to start'));
+      // Nothing waits for an answer that will never come.
+      const waiting = [...this.pending.values()];
+      this.pending.clear();
+      this.busy = 0;
+      this.emit('busy', false);
+      for (const p of waiting) p.reject(new KernelError('The geometry engine stopped working'));
+      if (this.started) this.emit('crash');
     };
   }
 
   onMessage(msg) {
-    if (msg.type === 'ready') return this._resolveReady();
+    if (msg.type === 'ready') {
+      this.started = true;
+      return this._resolveReady();
+    }
     if (msg.type === 'stage') return this.emit('stage', msg.stage);
     if (msg.type === 'fatal') return this._rejectReady(new Error(msg.message));
     const p = this.pending.get(msg.id);

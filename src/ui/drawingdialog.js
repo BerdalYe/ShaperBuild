@@ -51,6 +51,7 @@ export class DrawingDialog {
       notes: kept.notes || '',
       detail: null,
     };
+    this.shown = { ...this.opts };
     this.views = null;
     this.section = null;
     this.error = null;
@@ -62,13 +63,13 @@ export class DrawingDialog {
     this.keepFields();
   }
 
-  // Remember the title block and notes with the design.
+  // Remember the title block and notes with the design, if they were changed
+  // (looking at a drawing does not change the design).
   keepFields() {
     const o = this.opts;
     const doc = this.app.doc;
     const now = { title: o.title, drawnBy: o.drawnBy, number: o.number, material: o.material, revision: o.revision, notes: o.notes };
-    const was = doc.state.drawing || {};
-    if (Object.keys(now).every((k) => (now[k] || '') === (was[k] || ''))) return;
+    if (Object.keys(now).every((k) => (now[k] || '') === (this.shown[k] || ''))) return;
     doc.apply('Drawing details', (d) => {
       d.drawing = now;
     });

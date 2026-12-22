@@ -12,6 +12,8 @@ import { TranslateTool, RotateAxisTool, AlignTool } from './transform2.js';
 import { PrimitiveTool } from './primitive.js';
 import { MeasureTool, SectionTool } from './inspect.js';
 import { DecalTool } from './decal.js';
+import { HoleTool } from './hole.js';
+import { CornerTool } from './corner.js';
 
 const def = (id, label, icon, Tool, extra = {}) => ({ id, label, icon, Tool, ...extra });
 
@@ -30,7 +32,8 @@ export const TOOL_SECTIONS = [
       def('text', 'Text', 'text', TextTool, { keywords: 'letters words name label engrave font type writing', desc: 'Write text as sketch curves. Extrude it to raise the letters, or cut it into a face to engrave.' }),
       def('point', 'Point', 'point', PointTool, { keywords: 'reference', desc: 'Reference point for snapping.' }),
       def('trim', 'Trim', 'trim', TrimTool, { key: 'T', keywords: 'cut erase remove delete segment', desc: 'Remove pieces of curves between intersections.' }),
-      def('offset', 'Offset', 'offset', OffsetTool, { keywords: 'parallel copy wall thickness', desc: 'Copy curves at a distance.' }),
+      def('corner', 'Round corner', 'corner', CornerTool, { short: 'Corner', keywords: 'fillet round radius chamfer bevel cut sketch smooth', desc: 'Round or cut off the corners of a sketch. Its sizes stay as they are.' }),
+      def('offset', 'Offset', 'offset', OffsetTool, { keywords: 'parallel copy wall thickness', desc: 'Copy curves at a distance. Connected lines and arcs stay in one piece.' }),
       def('sketchPattern', 'Sketch pattern', 'patternLinear', SketchPatternTool, { short: 'Pattern', keywords: 'repeat array copies grid row circle holes', desc: 'Repeat sketch curves in a row, a grid or around a point.' }),
       def('project', 'Project', 'project', ProjectTool, { keywords: 'edges copy include reference', desc: 'Copy body edges into a sketch.' }),
       def('plane', 'Plane', 'planeRef', PlaneTool, { keywords: 'reference construction work offset angle datum surface', desc: 'Add a flat surface to draw on — at a distance from, or at an angle to, the grid or a face.' }),
@@ -49,6 +52,7 @@ export const TOOL_SECTIONS = [
       def('loft', 'Loft', 'loft', LoftTool, { keywords: 'blend transition profiles', desc: 'Blend between two or more profiles.' }),
       def('fillet', 'Fillet', 'fillet', FilletTool, { key: 'F', keywords: 'round radius smooth edge', desc: 'Round edges.' }),
       def('chamfer', 'Chamfer', 'chamfer', ChamferTool, { keywords: 'bevel edge', desc: 'Bevel edges.' }),
+      def('hole', 'Hole', 'hole', HoleTool, { keywords: 'drill screw bolt m3 m4 m5 metric thread tap insert counterbore countersink bore round cut', desc: 'Drill holes in flat faces, with sizes for screws from M2 to M12 and room for the screw head.' }),
       def('shell', 'Shell', 'shell', ShellTool, { key: 'H', keywords: 'hollow wall thickness', desc: 'Hollow out a body, leaving walls.' }),
       def('emboss', 'Wrap & Emboss', 'emboss', EmbossTool, { short: 'Emboss', keywords: 'wrap emboss engrave deboss stamp label logo text curved round cylinder sphere ball cone freeform surface raise', desc: 'Wrap sketch shapes or text onto any face — flat, round, a ball or free-form — then raise or engrave them.' }),
       def('draft', 'Draft', 'draft', DraftTool, { keywords: 'taper angle mould mold', desc: 'Tilt side faces by an angle (for moulds and easy printing).' }),

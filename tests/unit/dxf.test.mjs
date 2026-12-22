@@ -70,3 +70,45 @@ test('DXF splines from control points are sampled', () => {
   const mid = s.pts[Math.floor(s.pts.length / 2)];
   near(mid[1], 5, 0.2);
 });
+
+const dxf = (sections) => Object.entries(sections).map(([name, codes]) => `0\nSECTION\n2\n${name}\n${codes.join('\n')}\n0\nENDSEC\n`).join('') + '0\nEOF\n';
+
+test('blocks are placed where the drawing puts them', () => {
+  const text = dxf({
+    BLOCKS: [
+      ...[0, 'BLOCK', 2, 'HOLE', 10, 1, 20, 0, 0, 'CIRCLE', 10, 1, 20, 0, 40, 2, 0, 'LINE', 10, 1, 20, 0, 11, 6, 21, 0, 0, 'ENDBLK'],
+      ...[0, 'BLOCK', 2, 'PAIR', 10, 0, 20, 0, 0, 'INSERT', 2, 'HOLE', 10, 0, 20, 0, 0, 'INSERT', 2, 'HOLE', 10, 20, 20, 0, 50, 90, 0, 'ENDBLK'],
+    ],
+    ENTITIES: [
+      ...[0, 'INSERT', 2, 'PAIR', 10, 100, 20, 50, 41, 2, 42, 2],
+      ...[0, 'INSERT', 2, 'HOLE', 10, 0, 20, 0, 41, 2, 42, 1],
+      ...[0, 'INSERT', 2, 'HOLE', 10, 0, 20, 0, 70, 3, 71, 2, 44, 10, 45, 15],
+      ...[0, 'INSERT', 2, 'GONE', 10, 0, 20, 0],
+      ...[0, 'LINE', 67, 1, 10, 0, 20, 0, 11, 6, 21, 0],
+    ],
+  });
+  const { entities, skipped } = parseDXF(text);
+  assert.deepEqual(skipped, { INSERT: 1 });
+  const r = (v) => v.map((x) => +x.toFixed(6) + 0);
+  assert.deepEqual(entities.slice(0, 4).map((e) => (e.type === 'circle' ? [...r(e.c), e.r] : [...r(e.a), ...r(e.b)])), [
+    [100, 50, 4],
+    [100, 50, 110, 50],
+    [140, 50, 4],
+    [140, 50, 140, 60],
+  ]);
+  assert.equal(entities[4].type, 'ellipse', 'stretched');
+  assert.deepEqual([entities[4].rx, entities[4].ry], [4, 2]);
+  assert.deepEqual(entities.slice(6).filter((e) => e.type === 'circle').map((e) => r(e.c)), [[0, 0], [10, 0], [20, 0], [0, 15], [10, 15], [20, 15]]);
+  assert.equal(entities.length, 6 + 12, 'and nothing from the sheet');
+});
+
+test('shapes drawn on the back of the plane are mirrored', () => {
+  const { entities } = parseDXF(dxf({ ENTITIES: [0, 'ARC', 10, 5, 20, 0, 40, 5, 50, 0, 51, 90, 230, -1, 0, 'CIRCLE', 10, 7, 20, 1, 40, 2, 230, -1] }));
+  const [arc, circle] = entities;
+  near(arc.c[0], -5);
+  // From straight left to straight up of its middle.
+  near(arc.a0, Math.PI / 2);
+  near(arc.a1, Math.PI);
+  near(circle.c[0], -7);
+  near(circle.c[1], 1);
+});

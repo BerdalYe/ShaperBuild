@@ -209,3 +209,26 @@ test('regions are found again after Trim and after redrawing a curve', async () 
   await d.replay();
   near(vol(), 30 * 30 * 10, 0.5);
 });
+
+test('holes follow their face when the body gets taller, and their size can change', async () => {
+  const d = makeDesign();
+  d.sketch('s1', rect(40, 30));
+  const ext = d.run('Extrude', 'extrude', { profiles: [{ type: 'region', sketchId: 's1', index: 0, normal: [0, 0, 1] }], distance: 10, symmetric: false, mode: 'new' });
+  const body = ext.calls[0].out[0];
+  const id = d.bodies.get(body);
+  const index = k.tessellate(id).faceInfo.findIndex((f) => f.type === 'plane' && f.normal[2] > 0.9);
+  const plane = { origin: [20, 15, 10], normal: [0, 0, 1] };
+  const f = d.run('Hole', 'hole', { id, plane, planeFrom: { kind: 'face', id, index }, points: [[10, 15, 10], [30, 15, 10]], kind: 'counterbore', diameter: 4, headDiameter: 8, headDepth: 3, through: false, depth: 6 });
+  const holes = (r) => 2 * Math.PI * (16 * 3 + r * r * 3);
+  near(volume(d.bodies.get(body)), 40 * 30 * 10 - holes(2), 1e-3);
+  // Taller: still 6 deep from the top.
+  d.features[0] = withParams(d.features[0], { distance: 25 });
+  await d.replay();
+  near(volume(d.bodies.get(body)), 40 * 30 * 25 - holes(2), 1e-3);
+  near(k.tessellate(d.bodies.get(body)).bbox.max[2], 25, 1e-6);
+  const keys = editableParams(f).map((p) => p.key);
+  assert.ok(['diameter', 'headDiameter', 'headDepth', 'depth'].every((key) => keys.some((q) => q === key || q.endsWith(`.${key}`))), `${keys}`);
+  d.features[1] = withParams(d.features[1], { diameter: 6 });
+  await d.replay();
+  near(volume(d.bodies.get(body)), 40 * 30 * 25 - holes(3), 1e-3);
+});

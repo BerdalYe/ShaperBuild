@@ -6,6 +6,7 @@ import DEFS from './tools.json' with { type: 'json' };
 import { starPoints, offsetPolygon, signedArea, translateEntity, rotateEntity, sampleEntity } from '../core/geom2d.js';
 import { planeFrame, to2D } from '../core/plane.js';
 import { loadFont, textEntities, insideText } from '../core/text.js';
+import { screwKey, screwHole, SCREWS } from '../core/screws.js';
 
 // Standard sketch planes. In a plane, x and y are the sketch's own axes:
 // XY: x→X, y→Y (on the ground) · XZ: x→X, y→Z (front) · YZ: x→Y, y→Z (side).
@@ -697,6 +698,38 @@ const DO = {
     const edges = edgeIndices(app, b.id, a.edges);
     if (!edges.length) throw new ToolError('No edges matched');
     return runTool(app, 'chamfer', { slots: { edges: edges.map((index) => ({ kind: 'edge', bodyId: b.id, index })) }, values: { distance: a.distance } });
+  },
+
+  async hole(app, a) {
+    const b = bodyOf(app, a.body_id);
+    const index = faceIndex(app, b.id, a.face ?? 'top');
+    const points = (Array.isArray(a.points) && a.points.length ? a.points : [{ x: 0, y: 0 }]).map((p) => (Array.isArray(p) ? p : [p?.x || 0, p?.y || 0]).map(Number));
+    if (points.some((p) => p.length !== 2 || !p.every(Number.isFinite))) throw new ToolError('points is a list of { x, y }');
+    const key = a.screw ? screwKey(a.screw) : null;
+    if (a.screw && !key) throw new ToolError(`No screw size "${a.screw}": use M2, M2.5, M3, M4, M5, M6, M8, M10 or M12, or give a diameter`);
+    const fit = ['pass', 'bite', 'insert'].includes(a.fit) ? a.fit : 'pass';
+    if (key && fit === 'insert' && !SCREWS[key].insert) throw new ToolError(`There is no insert size for ${a.screw}: give a diameter`);
+    const size = key ? screwHole(key, fit) : { diameter: Number(a.diameter) };
+    if (a.diameter > 0) size.diameter = Number(a.diameter);
+    if (!(size.diameter > 0)) throw new ToolError('Give a screw size or a diameter');
+    const kind = ['counterbore', 'countersink'].includes(a.head) ? a.head : 'simple';
+    if (kind !== 'simple') {
+      if (a.head_diameter > 0) size.headDiameter = size.coneDiameter = Number(a.head_diameter);
+      size.headDiameter ||= size.diameter * 1.8;
+      size.coneDiameter ||= size.diameter * 2;
+      if (a.head_depth > 0) size.headDepth = Number(a.head_depth);
+      size.headDepth ||= size.diameter;
+    }
+    return runTool(app, 'hole', {
+      // Set here, so the sizes the user last drilled with stay theirs.
+      before: (tool) => {
+        const at = tool.faceAt({ kind: 'face', bodyId: b.id, index });
+        if (!at) throw new ToolError('Holes start on a flat face');
+        tool.at = at;
+        tool.holes = points;
+        tool.values = { ...tool.values, kind, screw: key && !(a.diameter > 0) ? key : 'custom', fit, angle: 90, through: !(a.depth > 0), ...(a.depth > 0 ? { depth: Number(a.depth) } : {}), ...size };
+      },
+    });
   },
 
   async shell(app, a) {

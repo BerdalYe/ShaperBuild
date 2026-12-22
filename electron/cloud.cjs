@@ -131,15 +131,27 @@ async function call(method, route, { body, headers = {}, auth = true, raw = fals
   return data;
 }
 
+// A login token that still works. Calls made at the same time share one
+// renewal: each renewal token can be used only once.
+let renewing = null;
 async function accessToken() {
   if (!session) throw new CloudError('Sign in first', 401, 'signed_out');
   if (session.expires_at - Date.now() > 60_000) return session.access_token;
+  renewing ??= renew(session).finally(() => (renewing = null));
+  return renewing;
+}
+
+async function renew(old) {
   try {
-    const body = await call('POST', '/auth/v1/token?grant_type=refresh_token', { auth: false, body: { refresh_token: session.refresh_token } });
-    saveSession(fromAuth(body));
-    return session.access_token;
+    const next = fromAuth(await call('POST', '/auth/v1/token?grant_type=refresh_token', { auth: false, body: { refresh_token: old.refresh_token } }));
+    if (!next) throw new CloudError('Your sign-in has run out. Sign in again', 401);
+    // Signed out, or in as someone else, meanwhile: keep that.
+    if (session !== old) throw new CloudError('Sign in first', 401, 'signed_out');
+    saveSession(next);
+    return next.access_token;
   } catch (err) {
-    if (err.code !== 'offline') saveSession(null);
+    // Only when the login itself is refused, not when the server is busy or down.
+    if (session === old && [400, 401, 403].includes(err.status)) saveSession(null);
     throw err;
   }
 }
@@ -269,11 +281,18 @@ async function save({ id = null, name, bytes, thumb = null, expected = null, for
     if (!row) id = null; // deleted meanwhile: save as new
     else if (expected && row.updated_at !== expected) return { conflict: true, updated_at: row.updated_at };
   }
-  if (!id) {
+  const isNew = !id;
+  if (isNew) {
     const [row] = await call('POST', '/rest/v1/projects', { headers: { Prefer: 'return=representation' }, body: { name: name.trim(), size: data.length, thumb } });
     id = row.id;
   }
-  await call('POST', `/storage/v1/object/${BUCKET}/${fileOf(id)}`, { headers: { 'Content-Type': 'application/octet-stream', 'x-upsert': 'true' }, body: data });
+  try {
+    await call('POST', `/storage/v1/object/${BUCKET}/${fileOf(id)}`, { headers: { 'Content-Type': 'application/octet-stream', 'x-upsert': 'true' }, body: data });
+  } catch (err) {
+    // Don't leave a design without a file in the list.
+    if (isNew) await call('DELETE', `/rest/v1/projects?id=eq.${enc(id)}`).catch(() => {});
+    throw err;
+  }
   const [row] = await call('PATCH', `/rest/v1/projects?id=eq.${enc(id)}`, {
     headers: { Prefer: 'return=representation' },
     body: { name: name.trim(), size: data.length, thumb, updated_at: new Date().toISOString() },

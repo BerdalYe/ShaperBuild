@@ -8,9 +8,9 @@ const crypto = require('node:crypto');
 const mcp = require('./mcp.cjs');
 
 // Claude models offered in the chat (the first is the default).
-const CLAUDE_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
+const CLAUDE_MODELS = ['claude-opus-5-5', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
 // Models that can hand a declined request to another model by themselves.
-const FALLBACKS = new Set(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-opus-5', 'claude-fable-5-1', 'claude-fable-5-2']);
+const FALLBACKS = new Set(['claude-opus-5-6', 'claude-opus-5-5', 'claude-sonnet-5-6', 'claude-sonnet-5-5', 'claude-opus-5', 'claude-fable-5-1', 'claude-fable-5-2']);
 
 // The AI services in the settings. All but Claude are reached through their
 // OpenAI-style API at `url`; "custom" takes any address. `keyUrl` is where
@@ -222,6 +222,10 @@ function setup({ userData, version, getWindow }) {
   return { stop: stopServer };
 }
 
+// What the AI is told about a step that came in broken or half-finished.
+const CUT_OFF = 'This step did not run: the reply was too long and was cut off. Do it again in smaller steps.';
+const UNREADABLE = 'This step did not run: its input was not valid JSON. Try again.';
+
 async function claudeTurn({ key, model, baseUrl, system, messages, tools }) {
   if (!key) return { error: 'Add your Claude API key in the AI settings first.' };
   const Anthropic = require('@anthropic-ai/sdk').default;
@@ -239,7 +243,9 @@ async function claudeTurn({ key, model, baseUrl, system, messages, tools }) {
   // A declined request is retried on another model by the API itself.
   const response = FALLBACKS.has(model) ? await client.beta.messages.create({ ...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }) : await client.messages.create(params);
   if (response.stop_reason === 'refusal') return { error: 'The AI declined this request. Try asking in another way.', message: null };
-  const calls = response.content.filter((b) => b.type === 'tool_use').map((b) => ({ id: b.id, name: b.name, input: b.input }));
+  // A reply cut off by the length limit can end in half a tool call.
+  const cut = response.stop_reason === 'max_tokens';
+  const calls = response.content.filter((b) => b.type === 'tool_use').map((b) => ({ id: b.id, name: b.name, input: b.input, ...(cut ? { problem: CUT_OFF } : {}) }));
   const text = response.content
     .filter((b) => b.type === 'text')
     .map((b) => b.text)
@@ -269,10 +275,13 @@ async function openaiTurn({ key, model, baseUrl, system, messages, tools, needsK
   if (!msg) return { error: 'The AI service gave no answer' };
   const calls = (msg.tool_calls || []).map((c) => {
     let input = {};
+    let problem = null;
     try {
       input = JSON.parse(c.function.arguments || '{}');
-    } catch {}
-    return { id: c.id, name: c.function.name, input };
+    } catch {
+      problem = body.choices[0].finish_reason === 'length' ? CUT_OFF : UNREADABLE;
+    }
+    return { id: c.id, name: c.function.name, input, ...(problem ? { problem } : {}) };
   });
   const message = { role: 'assistant', content: msg.content || '', ...(msg.tool_calls?.length ? { tool_calls: msg.tool_calls } : {}) };
   return { message, text: msg.content || '', calls, stop: body.choices[0].finish_reason };

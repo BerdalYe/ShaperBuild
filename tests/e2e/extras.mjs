@@ -82,7 +82,7 @@ try {
   await waitForReady(win);
   await win.waitForFunction(() => window.__shaper.doc.bodies.length === 2, null, { timeout: 60000 });
   assert.equal(await A(() => window.__shaper.doc.dirty), true);
-  assert.ok(!fs.existsSync(path.join(profile, 'recovery.shaperbuild')), 'recovery copy is removed once restored');
+  assert.ok(fs.existsSync(path.join(profile, 'recovery.shaperbuild')), 'the copy stays until the design is saved, in case it closes again');
 
   step('window size is remembered');
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ x: 30, y: 40, width: 1200, height: 760 }));

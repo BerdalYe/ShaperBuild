@@ -55,19 +55,21 @@ export class FileOps {
     return v === 'discard';
   }
 
-  async reset(name = t('Untitled')) {
+  // `keep`: shapes already read from the file about to be shown.
+  async reset(name = t('Untitled'), { keep = [], keepRecovery = false } = {}) {
     const app = this.app;
+    this.opened = (this.opened || 0) + 1;
     app.tools.activate('select');
     app.selection.clear();
     app.setSection({ enabled: false });
     app.doc.load(emptyState());
     app.meshCache.clear();
     app.regionCache.clear();
-    await app.kernel.call('retainOnly', []).catch(() => {});
+    await app.kernel.call('retainOnly', keep).catch(() => {});
     this.path = null;
     this.name = name;
     this.cloud = null;
-    this.clearRecovery();
+    if (!keepRecovery) this.clearRecovery();
     app.vp.rig.fromJSON({ az: 35 * (Math.PI / 180), el: 28 * (Math.PI / 180), dist: 220, target: [0, 0, 0], ortho: app.vp.rig.useOrtho });
     app.vp.requestRender();
     app.updateTitle();
@@ -290,14 +292,13 @@ export class FileOps {
         if (ext === 'stl') meshes = [{ name: stem, ...parseSTL(data) }];
         else if (ext === 'obj') meshes = [{ name: stem, ...parseOBJ(data) }];
         else meshes = (await parse3MF(data)).map((m, i) => ({ ...m, name: m.name || `${stem} ${i + 1}` }));
-        const results = [];
+        result = { bodies: [], removed: [] };
         for (const m of meshes) {
           if (!m.indices.length) continue;
-          results.push(await app.kernel.call('importMesh', { positions: m.positions, indices: m.indices }));
+          const res = await app.kernel.call('importMesh', { positions: m.positions, indices: m.indices });
+          for (const b of res.bodies) result.bodies.push(Object.assign(b, { importName: m.name }));
         }
-        if (!results.length) throw new Error('The file contains no triangles');
-        result = { bodies: results.flatMap((r) => r.bodies), removed: [] };
-        meshes.forEach((m, i) => result.bodies[i] && (result.bodies[i].importName = m.name));
+        if (!result.bodies.length) throw new Error('The file contains no triangles');
       }
       const created = app.cmd.applyResult(`Import ${name}`, result);
       app.doc.replaceSilently((d) => {
@@ -383,19 +384,27 @@ export class FileOps {
     }
     try {
       app.busy(true, 'Saving…');
+      // What is on screen now is what gets saved: changes made while the file
+      // is being written stay unsaved.
+      const state = app.doc.state;
+      const opened = this.opened;
       const json = await this.serialize();
       const bytes = await gzip(new TextEncoder().encode(JSON.stringify(json)));
       // The file being replaced becomes an older version (File → Versions).
       await this.native.keepVersion?.(target).catch(() => {});
       await this.native.writeFile(target, bytes);
-      this.path = target;
-      this.name = this.stem(target);
-      app.doc.markSaved();
-      app.updateTitle();
-      this.clearRecovery();
-      await this.native.addRecent(target);
-      this.native.setRepresentedFile(target);
       storeThumb(target, json.thumbnail);
+      await this.native.addRecent(target);
+      // Another design was opened meanwhile: this file is no longer its own.
+      if (opened === this.opened) {
+        this.path = target;
+        this.name = this.stem(target);
+        this.cloud = null;
+        app.doc.markSaved(state);
+        app.updateTitle();
+        if (!app.doc.dirty) this.clearRecovery();
+        this.native.setRepresentedFile(target);
+      }
       toast(t('Saved {name}', { name: this.basename(target) }), { type: 'ok', ms: 1600 });
       return true;
     } catch (err) {
@@ -417,6 +426,8 @@ export class FileOps {
     if (!acct.signedIn && !(await acct.signInDialog({ reason: t('Sign in to save {name} to your cloud.', { name: this.name }) }))) return false;
     try {
       app.busy(true, 'Saving to the cloud…');
+      const state = app.doc.state;
+      const opened = this.opened;
       const json = await this.serialize();
       const bytes = await gzip(new TextEncoder().encode(JSON.stringify(json)));
       const thumb = await smallThumb(json.thumbnail);
@@ -441,11 +452,13 @@ export class FileOps {
         if (pick === 'replace') return this.saveToCloud({ force: true });
         return false;
       }
-      this.cloud = { id: res.id, updatedAt: res.updated_at };
-      this.path = null;
-      app.doc.markSaved();
-      app.updateTitle();
-      this.clearRecovery();
+      if (opened === this.opened) {
+        this.cloud = { id: res.id, updatedAt: res.updated_at };
+        this.path = null;
+        app.doc.markSaved(state);
+        app.updateTitle();
+        if (!app.doc.dirty) this.clearRecovery();
+      }
       toast(t('Saved {name} to your cloud', { name: this.name }), { type: 'ok', ms: 1800 });
       app.home.refreshCloud?.();
       return true;
@@ -464,7 +477,7 @@ export class FileOps {
       app.busy(true, 'Opening…');
       const res = await app.account.api.open(id);
       if (res.error) throw new Error(res.error);
-      await this.loadProject(res.bytes, null, res.name);
+      if (!(await this.loadProject(res.bytes, null, res.name))) return false;
       this.cloud = { id: res.id, updatedAt: res.updated_at };
       this.name = res.name;
       app.doc.markSaved();
@@ -478,19 +491,27 @@ export class FileOps {
     }
   }
 
-  async loadProject(data, path, name) {
+  // Returns true once the design is on screen. A file that can't be read
+  // leaves the open design (and its recovery copy) as it was.
+  async loadProject(data, path, name, { keepRecovery = false } = {}) {
     const app = this.app;
     app.busy(true, 'Opening…');
     try {
-      const bytes = data[0] === 0x1f && data[1] === 0x8b ? await gunzip(data) : data;
-      const json = JSON.parse(new TextDecoder().decode(bytes));
-      if (json.format !== 'shaperbuild') throw new Error('Not a ShaperBuild design');
-      await this.reset(this.stem(name));
+      let json = null;
+      try {
+        const bytes = data[0] === 0x1f && data[1] === 0x8b ? await gunzip(data) : data;
+        json = JSON.parse(new TextDecoder().decode(bytes));
+      } catch (err) {
+        console.warn('design file', err);
+        throw new Error('The file is damaged');
+      }
+      if (json?.format !== 'shaperbuild' || !json.state?.bodies) throw new Error('Not a ShaperBuild design');
       const items = {};
       for (const [id, s] of Object.entries(json.shapes || {})) {
         items[id] = s.kind === 'mesh' ? { kind: 'mesh', positions: new Float32Array(fromB64(s.positions).buffer), indices: new Uint32Array(fromB64(s.indices).buffer) } : s;
       }
       const res = await app.kernel.call('deserialize', { items });
+      await this.reset(this.stem(name), { keep: Object.values(res.map), keepRecovery });
       for (const [id, mesh] of Object.entries(res.meshes)) app.meshCache.set(id, mesh);
       const state = json.state;
       state.bodies = state.bodies.filter((b) => res.map[b.shapeId]).map((b) => ({ ...b, shapeId: res.map[b.shapeId] }));
@@ -507,8 +528,10 @@ export class FileOps {
       }
       app.home.hide();
       app.updateTitle();
+      return true;
     } catch (err) {
       toast(t('Could not open {name}: {error}', { name, error: t(err.message) }), { type: 'error', ms: 6000 });
+      return false;
     } finally {
       app.busy(false);
     }
@@ -531,7 +554,7 @@ export class FileOps {
     try {
       const json = await this.serialize({ thumbnail: false });
       const bytes = await gzip(new TextEncoder().encode(JSON.stringify(json)));
-      await this.native.writeRecovery(bytes, { name: this.name, path: this.path, ...(keep ? { restore: true, dirty: app.doc.dirty, untitled: this.name === t('Untitled') } : {}) });
+      await this.native.writeRecovery(bytes, { name: this.name, path: this.path, cloud: this.cloud || null, ...(keep ? { restore: true, dirty: app.doc.dirty, untitled: this.name === t('Untitled') } : {}) });
       return true;
     } catch (err) {
       console.warn('autosave failed', err);
@@ -550,8 +573,9 @@ export class FileOps {
     if (!rec) return false;
     if (rec.meta.restore) {
       // Kept for a restart: open it again as it was.
-      await this.loadProject(rec.data, null, `${rec.meta.name || t('Recovered')}.${PROJECT_EXT}`);
+      if (!(await this.loadProject(rec.data, null, `${rec.meta.name || t('Recovered')}.${PROJECT_EXT}`, { keepRecovery: true }))) return false;
       this.path = rec.meta.path || null;
+      this.cloud = rec.meta.cloud || null;
       // "Untitled" follows the new language.
       this.name = rec.meta.untitled ? t('Untitled') : rec.meta.name || this.name;
       if (rec.meta.dirty) this.app.doc.saved = null;
@@ -573,12 +597,14 @@ export class FileOps {
       await this.clearRecovery();
       return false;
     }
-    await this.loadProject(rec.data, null, `${rec.meta.name || t('Recovered')}.${PROJECT_EXT}`);
+    if (!(await this.loadProject(rec.data, null, `${rec.meta.name || t('Recovered')}.${PROJECT_EXT}`, { keepRecovery: true }))) return false;
     this.path = rec.meta.path || null;
-    // Keep it marked unsaved so the user saves it properly.
+    this.cloud = rec.meta.cloud || null;
+    this.name = rec.meta.name || this.name;
+    // Keep it marked unsaved so the user saves it properly. The copy stays
+    // until then, in case ShaperBuild closes again.
     this.app.doc.saved = null;
     this.app.updateTitle();
-    await this.clearRecovery();
     return true;
   }
 
@@ -793,6 +819,8 @@ export function loadThumbs() {
 function storeThumb(path, url) {
   if (!url) return;
   const t = loadThumbs();
+  // Last again, so the newest pictures are the ones kept.
+  delete t[path];
   t[path] = url;
   const keys = Object.keys(t);
   while (keys.length > 16) delete t[keys.shift()];

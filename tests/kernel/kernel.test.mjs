@@ -342,6 +342,22 @@ test('STEP round trip and BRep serialisation', () => {
   near(volume(back.map.body1), 1000);
 });
 
+test('sizes of bodies with round parts are exact', () => {
+  const size = (bb) => bb.max.map((v, i) => +(v - bb.min[i]).toFixed(6));
+  const box = k.primitive({ type: 'box', params: { width: 60, depth: 40, height: 10 } }).bodies[0];
+  const both = (r) => [r.bodies[0].mesh.bbox, k.measure({ items: [{ kind: 'body', id: r.bodies[0].id }] }).items[0].bbox];
+  const plate = k.hole({ id: box.id, points: [[0, 0, 10]], plane: { origin: [0, 0, 10], normal: [0, 0, 1] }, kind: 'simple', diameter: 8, through: true });
+  const round = k.fillet({ id: box.id, edges: box.mesh.edgeInfo.map((_, i) => i), radius: 3 });
+  for (const bb of [...both(plate), ...both(round)]) assert.deepEqual(size(bb), [60, 40, 10]);
+  for (const bb of both(k.primitive({ type: 'cylinder', params: { radius: 10, height: 30 } }))) assert.deepEqual(size(bb), [20, 20, 30]);
+  // A free-form outline: close on screen, exact when measured.
+  const pts = Array.from({ length: 24 }, (_, i) => ((a) => [(20 + 6 * Math.cos(6 * a)) * Math.cos(a), (20 + 6 * Math.cos(6 * a)) * Math.sin(a)])((i / 12) * Math.PI));
+  k.sketchRegions({ id: 'flower', plane: { origin: [0, 0, 0], xDir: [1, 0, 0], normal: [0, 0, 1] }, entities: [{ id: 'e', type: 'spline', pts, closed: true }] });
+  const [seen, measured] = both(k.extrude({ profiles: [{ type: 'region', sketchId: 'flower', index: 0, normal: [0, 0, 1] }], distance: 12, mode: 'new' }));
+  assert.ok(Math.abs(size(seen)[0] - size(measured)[0]) < 0.3, `${size(seen)} ${size(measured)}`);
+  assert.equal(size(seen)[2], 12);
+});
+
 test('measure: distance and angle between faces', () => {
   const a = makeBox(10, 10, 10);
   const b = k.transform({ ids: [makeBox(10, 10, 10)], matrix: translationMatrix([20, 0, 0]) }).bodies[0].id;

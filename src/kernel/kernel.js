@@ -183,19 +183,40 @@ export class Kernel {
     return ed;
   }
 
-  bbox(shape) {
+  // The box around a shape. OpenCascade's boxes are never too small, but can
+  // be too big: from the triangles by how coarse those are, and from the
+  // surfaces for free-form ones. The overlap of both is right for flat and
+  // round shapes and close for others; `exact` works those out too (slower).
+  bbox(shape, { exact = false } = {}) {
+    const lib = this.oc.BRepBndLib;
     const r = this.scope();
-    const b = r(new this.oc.Bnd_Box());
-    this.oc.BRepBndLib.Add(shape, b, true);
-    if (b.IsVoid()) {
+    const box = (fill) => {
+      const b = r(new this.oc.Bnd_Box());
+      fill(b);
+      if (b.IsVoid()) return null;
+      const mn = r(b.CornerMin());
+      const mx = r(b.CornerMax());
+      return { min: [mn.X(), mn.Y(), mn.Z()], max: [mx.X(), mx.Y(), mx.Z()] };
+    };
+    try {
+      if (exact) return box((b) => lib.AddOptimal(shape, b, false, false));
+      const a = box((b) => lib.Add(shape, b, true));
+      const c = box((b) => lib.Add(shape, b, false));
+      if (!a || !c) return a || c;
+      return { min: a.min.map((v, i) => Math.max(v, c.min[i])), max: a.max.map((v, i) => Math.min(v, c.max[i])) };
+    } finally {
       r.free();
-      return null;
     }
-    const mn = r(b.CornerMin());
-    const mx = r(b.CornerMax());
-    const out = { min: [mn.X(), mn.Y(), mn.Z()], max: [mx.X(), mx.Y(), mx.Z()] };
-    r.free();
-    return out;
+  }
+
+  // Exact size of a body, unless it has so many faces that it takes long.
+  sizeBox(shape) {
+    if (this.explore(shape, this.T.TopAbs_FACE).length > 150) return this.bbox(shape);
+    try {
+      return this.bbox(shape, { exact: true });
+    } catch {
+      return this.bbox(shape);
+    }
   }
 
   // Break a result into separate solids. Returns [] for empty results.
@@ -305,7 +326,7 @@ export class Kernel {
       faceInfo: faces.map((f) => this.faceInfo(f)),
       edgeInfo: edges.map((ed) => this.edgeInfo(ed)),
       vertices: this.vertexPoints(shape),
-      bbox: bb,
+      bbox: this.bbox(shape),
     };
   }
 
@@ -1879,6 +1900,83 @@ export class Kernel {
     return this.applyTool(shape, mode, targets, 'Create shape');
   }
 
+  // Drill holes of one size straight into a flat face. plane: the face, with
+  // its normal pointing out of the body; points: where, moved onto the plane.
+  // kind: 'simple', 'counterbore' (a wider, flat step for the screw head) or
+  // 'countersink' (a cone; `angle` is the full opening angle).
+  hole({ id, points, plane, kind = 'simple', diameter, through = true, depth = 10, headDiameter = 0, headDepth = 0, angle = 90 }) {
+    const oc = this.oc;
+    if (!points?.length) throw new Error('Click where the hole should be');
+    if (!(diameter > 0)) throw new Error('The diameter must be greater than zero');
+    if (!through && !(depth > 0)) throw new Error('The depth must be greater than zero');
+    const n = norm(plane.normal);
+    const into = scale3(n, -1);
+    const at = points.map((p) => add3(p, scale3(n, dot(sub(plane.origin, p), n))));
+    const e = this.get(id);
+    const box = e.kind === 'mesh' ? meshBBox(e.positions) : this.bbox(e.shape);
+    let length = depth;
+    if (through) {
+      // Past the far corner of the body.
+      length = Math.max(0, ...boxCorners(box).map((c) => dot(sub(c, plane.origin), into))) + 1;
+    }
+    // Half the outline of the hole: [distance from the middle, depth].
+    const R = diameter / 2;
+    const H = headDiameter / 2;
+    const half = [[0, 0]];
+    if (kind !== 'simple') {
+      if (!(H > R)) throw new Error('The head must be wider than the hole');
+      if (kind === 'countersink') {
+        if (!(angle > 0 && angle < 180)) throw new Error('The angle must be between 0 and 180°');
+        headDepth = (H - R) / Math.tan((angle * Math.PI) / 360);
+        half.push([H, 0], [R, headDepth]);
+      } else {
+        if (!(headDepth > 0)) throw new Error('The head depth must be greater than zero');
+        half.push([H, 0], [H, headDepth], [R, headDepth]);
+      }
+      if (!through && !(length > headDepth + 1e-6)) throw new Error('The hole must be deeper than the screw head');
+      length = Math.max(length, headDepth + 1);
+    } else half.push([R, 0]);
+    half.push([R, length], [0, length]);
+    const side = norm(cross(into, Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
+    const drills = this.guard('Hole', () => {
+      const r = this.scope();
+      try {
+        return at.map((o) => {
+          const pts = half.map(([u, v]) => add3(o, add3(scale3(side, u), scale3(into, v))));
+          const wb = r(new oc.BRepBuilderAPI_MakeWire());
+          pts.forEach((p, i) => wb.Add(r(new oc.BRepBuilderAPI_MakeEdge(this.pnt(r, p), this.pnt(r, pts[(i + 1) % pts.length]))).Edge()));
+          const face = r(new oc.BRepBuilderAPI_MakeFace(wb.Wire(), true)).Face();
+          return r(new oc.BRepPrimAPI_MakeRevol(face, r(new oc.gp_Ax1(this.pnt(r, o), this.dir(r, into))), Math.PI * 2, false)).Shape();
+        });
+      } finally {
+        r.free();
+      }
+    });
+    const res = this.applyTool(drills, 'subtract', [id], 'Hole');
+    if (!res.bodies.length) {
+      this.release(res.bodies.map((b) => b.id));
+      throw new Error('The hole is wider than the body');
+    }
+    if (Math.abs(this.sizeOf(res.bodies.map((b) => b.id)) - this.sizeOf([id])) < 1e-6) {
+      this.release(res.bodies.map((b) => b.id));
+      throw new Error('There is nothing to drill here');
+    }
+    return res;
+  }
+
+  // Volume of stored bodies together.
+  sizeOf(ids) {
+    const r = this.scope();
+    try {
+      return ids.reduce((s, id) => {
+        const e = this.get(id);
+        return s + (e.kind === 'mesh' ? Math.abs(meshVolume(e.positions, e.indices)) : this.volumeOf(e.shape, r));
+      }, 0);
+    } finally {
+      r.free();
+    }
+  }
+
   makeCone(r, r1, r2, h) {
     const oc = this.oc;
     // Revolve a right trapezoid around Z.
@@ -2115,7 +2213,7 @@ export class Kernel {
           const sp = r(new oc.GProp_GProps());
           oc.BRepGProp.SurfaceProperties(e.shape, sp, false, false);
           const c = r(vp.CentreOfMass());
-          out.items.push({ kind: 'body', volume: Math.abs(vp.Mass()), area: sp.Mass(), center: [c.X(), c.Y(), c.Z()], bbox: this.bbox(e.shape) });
+          out.items.push({ kind: 'body', volume: Math.abs(vp.Mass()), area: sp.Mass(), center: [c.X(), c.Y(), c.Z()], bbox: this.sizeBox(e.shape) });
           shapes.push(e.shape);
         } else if (it.kind === 'face') {
           const f = this.face(it.id, it.index);
@@ -2129,6 +2227,11 @@ export class Kernel {
           const v = r(new oc.BRepBuilderAPI_MakeVertex(this.pnt(r, it.point))).Vertex();
           out.items.push({ kind: 'point', point: it.point });
           shapes.push(v);
+        } else if (it.kind === 'curve') {
+          // A sketch curve measures like the edge it would make.
+          const ed = this.entityEdge(it.entity, this.frame(it.plane), r);
+          out.items.push(ed ? { kind: 'edge', curve: it.entity.type, ...this.edgeInfo(ed) } : { kind: 'unknown' });
+          shapes.push(ed);
         } else {
           shapes.push(null);
           out.items.push({ kind: it.kind });
@@ -2415,6 +2518,9 @@ export function dot(a, b) {
 }
 export function sub(a, b) {
   return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+}
+function add3(a, b) {
+  return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 }
 function scale3(v, s) {
   return [v[0] * s, v[1] * s, v[2] * s];

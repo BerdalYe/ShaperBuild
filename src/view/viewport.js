@@ -73,14 +73,13 @@ export class Viewport extends Emitter {
     this.picker = new Picker(renderer, 12);
 
     // Lighting: soft environment plus a headlight that follows the camera.
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    this.envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    // Visualization lights the part like a photo studio.
-    const studio = new StudioEnvironment();
-    this.studioMap = pmrem.fromScene(studio, 0.02).texture;
-    studio.dispose();
-    pmrem.dispose();
-    this.scene.environment = this.envMap;
+    this.makeEnvironments();
+    // The graphics card can drop everything (driver update, sleep). The maps
+    // are drawn on the card, so they have to be made again.
+    this.canvas.addEventListener('webglcontextrestored', () => {
+      this.makeEnvironments();
+      this.requestRender();
+    });
     this.scene.environmentIntensity = 0.35;
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x6f7480, 0.55);
     this.scene.add(this.hemi);
@@ -141,6 +140,8 @@ export class Viewport extends Emitter {
     this.setTheme(theme);
     this.installEvents();
     new ResizeObserver(() => this.resize()).observe(container);
+    // The same size on a screen with another pixel density is no resize.
+    window.addEventListener('resize', () => this.renderer.getPixelRatio() !== Math.min(window.devicePixelRatio || 1, 2) && this.resize());
     this.resize();
     this.loop = this.loop.bind(this);
     requestAnimationFrame(this.loop);
@@ -165,7 +166,27 @@ export class Viewport extends Emitter {
     this.needsRender = true;
   }
 
+  // Reflections: an even room for working, and a photo studio for
+  // Visualization.
+  makeEnvironments() {
+    const studioOn = !!this.studioMap && this.scene.environment === this.studioMap;
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    const studio = new StudioEnvironment();
+    this.studioMap = pmrem.fromScene(studio, 0.02).texture;
+    studio.dispose();
+    pmrem.dispose();
+    this.scene.environment = studioOn ? this.studioMap : this.envMap;
+  }
+
+  // Sharp on this screen (the window may have moved to another one).
+  updatePixelRatio() {
+    const pr = Math.min(window.devicePixelRatio || 1, 2);
+    if (pr !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(pr);
+  }
+
   resize() {
+    this.updatePixelRatio();
     const r = this.container.getBoundingClientRect();
     this.width = Math.max(1, r.width);
     this.height = Math.max(1, r.height);
@@ -216,7 +237,7 @@ export class Viewport extends Emitter {
   contentBox({ visibleOnly = true } = {}) {
     const box = new THREE.Box3();
     for (const v of this.bodyViews.values()) {
-      if (visibleOnly && !v.group.visible) continue;
+      if (visibleOnly && !v.shown) continue;
       v.geometry.boundingBox && box.union(v.geometry.boundingBox);
     }
     for (const v of this.sketchViews.values()) {
@@ -422,10 +443,9 @@ export class Viewport extends Emitter {
   }
 
   // Exact 3D point on a body under the cursor.
-  raycastBody(bodyId, x, y) {
+  raycastBody(bodyId, x, y, { raycaster } = this.ray(x, y)) {
     const view = this.bodyViews.get(bodyId);
     if (!view) return null;
-    const { raycaster } = this.ray(x, y);
     const hits = raycaster.intersectObject(view.mesh, false);
     const planes = this.ctx.clippingPlanes;
     const hit = hits.find((h) => planes.every((pl) => pl.distanceToPoint(h.point) >= -1e-6));
@@ -436,7 +456,7 @@ export class Viewport extends Emitter {
 
   raycastAny(x, y) {
     const { raycaster } = this.ray(x, y);
-    const meshes = [...this.bodyViews.values()].filter((v) => v.group.visible).map((v) => v.mesh);
+    const meshes = [...this.bodyViews.values()].filter((v) => v.shown).map((v) => v.mesh);
     const hits = raycaster.intersectObjects(meshes, false);
     const planes = this.ctx.clippingPlanes;
     const hit = hits.find((h) => planes.every((pl) => pl.distanceToPoint(h.point) >= -1e-6));
@@ -447,7 +467,7 @@ export class Viewport extends Emitter {
   // ones hidden behind others (Select through).
   hitsUnder(x, y) {
     const { raycaster } = this.ray(x, y);
-    const views = [...this.bodyViews.entries()].filter(([, v]) => v.group.visible);
+    const views = [...this.bodyViews.entries()].filter(([, v]) => v.shown);
     const hits = raycaster.intersectObjects(
       views.map(([, v]) => v.mesh),
       false,
@@ -484,7 +504,7 @@ export class Viewport extends Emitter {
         obj.visible = vis;
       }
     });
-    for (const v of this.bodyViews.values()) v.pickGroup.visible = v.group.visible;
+    for (const v of this.bodyViews.values()) v.pickGroup.visible = v.shown;
     for (const v of this.sketchViews.values()) v.pickGroup.visible = v.group.visible;
     for (const v of this.planeViews.values()) v.pickGroup.visible = v.group.visible;
     for (const v of this.axisViews.values()) v.pickGroup.visible = v.group.visible;
@@ -503,11 +523,13 @@ export class Viewport extends Emitter {
     if (!best) return null;
     const hit = { ...best.desc };
     if (hit.kind === 'face' || hit.kind === 'body') {
-      const r = this.raycastBody(hit.bodyId, x, y);
-      if (r) {
-        hit.point = r.point;
-        if (hit.kind === 'body') hit.normal = r.normal;
-      }
+      // Where the pointer meets the surface is worked out when a tool asks:
+      // on a mesh of a million triangles that is too slow for every move.
+      const ray = this.ray(x, y);
+      let r;
+      const surface = () => (r === undefined ? (r = this.raycastBody(hit.bodyId, x, y, ray)) : r);
+      Object.defineProperty(hit, 'point', { get: () => surface()?.point });
+      if (hit.kind === 'body') Object.defineProperty(hit, 'normal', { get: () => surface()?.normal });
     } else if (hit.kind === 'region' || hit.kind === 'curve') {
       const view = this.sketchViews.get(hit.sketchId);
       if (view) {
@@ -609,7 +631,14 @@ export class Viewport extends Emitter {
         const pinch = e.ctrlKey; // trackpad pinch arrives as ctrl+wheel
         if (this.scrollMode === 'orbit' && !pinch) {
           if (e.shiftKey) this.rig.pan(-e.deltaX, -e.deltaY, this.height);
-          else this.rig.orbit(e.deltaX * 0.6, e.deltaY * 0.6, this.raycastAny(this.width / 2, this.height / 2));
+          else {
+            // One turning point for the whole swipe.
+            const now = performance.now();
+            const o = this.orbitCache;
+            const pivot = o && now - o.t < 250 ? o.pivot : this.raycastAny(this.width / 2, this.height / 2);
+            this.orbitCache = { t: now, pivot };
+            this.rig.orbit(e.deltaX * 0.6, e.deltaY * 0.6, pivot);
+          }
           this.requestRender();
           this.emit('nav', e.shiftKey ? 'pan' : 'orbit');
           return;
@@ -846,6 +875,7 @@ export class Viewport extends Emitter {
   // Cut away everything on the side `normal` points to, through `origin`.
   setSection(origin, normal) {
     const planes = this.ctx.clippingPlanes;
+    const was = planes.length;
     planes.length = 0;
     this.sectionPlane = null;
     if (origin && normal) {
@@ -857,8 +887,11 @@ export class Viewport extends Emitter {
       const mats = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
       for (const m of mats) m.needsUpdate = true;
     };
-    this.scene.traverse(touch);
-    this.pickScene.traverse(touch);
+    // Moving the cut needs no new shaders, turning it on or off does.
+    if (was !== planes.length) {
+      this.scene.traverse(touch);
+      this.pickScene.traverse(touch);
+    }
     this.updateSectionCaps();
     this.requestRender();
   }
@@ -928,7 +961,14 @@ export class Viewport extends Emitter {
   // ---- capture -------------------------------------------------------------
 
   // PNG data URL of the current view including the background.
+  // A picture of the design, without selection colours or tool handles.
   capture({ width = this.width, height = this.height, transparent = false } = {}) {
+    const marked = [this.bodyViews, this.sketchViews, this.planeViews, this.axisViews, this.imageViews].flatMap((m) => [...m.values()]).filter((v) => v.highlight);
+    const colors = marked.map((v) => v.highlight);
+    for (const v of marked) v.setHighlight(null);
+    // The design as it is, not a tool's preview of the next step.
+    const covered = [...this.bodyViews.values()].filter((v) => v.covered);
+    for (const v of covered) v.group.visible = true;
     const oldW = this.width;
     const oldH = this.height;
     const scale = this.renderer.getPixelRatio();
@@ -953,6 +993,8 @@ export class Viewport extends Emitter {
     }
     g.drawImage(src, 0, 0, out.width, out.height);
     this.overlay.group.visible = true;
+    marked.forEach((v, i) => v.setHighlight(colors[i]));
+    for (const v of covered) v.group.visible = false;
     this.labelLayer.style.display = labels;
     if (width !== oldW || height !== oldH) {
       this.renderer.setSize(oldW, oldH, false);

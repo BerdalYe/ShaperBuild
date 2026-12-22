@@ -1,7 +1,9 @@
 // Sketch editing: trim, offset and construction toggling.
 import { Tool } from './base.js';
 import { OpTool } from './optool.js';
-import { trimEntity, sampleEntity, offsetEntity, lineLoop, offsetPolygon, translateEntity, rotateEntity } from '../core/geom2d.js';
+import { trimEntity, sampleEntity, translateEntity, rotateEntity } from '../core/geom2d.js';
+import { offsetCurves, chainsOf } from '../core/offset.js';
+import { itemKey } from '../core/selection.js';
 import { planeFrame, to2D, to3D, rayPlane, makePlane, GROUND } from '../core/plane.js';
 import { toast } from '../ui/overlays.js';
 import { t, tn } from '../core/i18n.js';
@@ -68,6 +70,7 @@ export class OffsetTool extends Tool {
 
   activate() {
     this.distance = this.app.settings.offsetDistance || 2;
+    this.whole = this.app.settings.offsetWhole !== false;
     this.items = this.app.selection.ofKind('curve');
     this.render();
     this.update();
@@ -81,14 +84,22 @@ export class OffsetTool extends Tool {
     this.app.panel.show({
       title: 'Offset',
       icon: 'offset',
-      hint: 'Select sketch curves. A closed loop of lines is offset as one shape. Use a negative distance to go inwards.',
+      hint: 'Click sketch curves. Connected lines and arcs are offset as one shape. Use a negative distance to go inwards.',
       fields: [
         { type: 'slot', key: 'curves', label: 'Curves', count: this.items.length, active: true, placeholder: 'Click curves', onClear: () => ((this.items = []), this.render(), this.update()) },
         { type: 'length', key: 'distance', label: 'Distance', value: this.distance },
+        { type: 'toggle', key: 'whole', label: 'Take the whole outline', value: this.whole },
       ],
       onChange: (k, v) => {
-        this.distance = v;
-        this.app.settings.offsetDistance = v;
+        if (k === 'whole') {
+          this.whole = v;
+          this.app.settings.offsetWhole = v;
+          this.app.refreshHighlights();
+        } else {
+          this.distance = v;
+          this.app.settings.offsetDistance = v;
+        }
+        this.app.saveSettings();
         this.update();
       },
       onOk: () => this.apply(),
@@ -98,7 +109,7 @@ export class OffsetTool extends Tool {
   }
 
   highlights() {
-    return this.items.map((item) => ({ item, color: this.app.vp.theme.select }));
+    return this.curves().map((item) => ({ item, color: this.app.vp.theme.select }));
   }
 
   onPointerMove(e) {
@@ -109,35 +120,40 @@ export class OffsetTool extends Tool {
   onPointerDown(e) {
     const hit = e.pick(this.pickKinds);
     if (!hit) return;
-    const key = `${hit.sketchId}/${hit.entityId}`;
-    const i = this.items.findIndex((it) => `${it.sketchId}/${it.entityId}` === key);
-    if (i >= 0) this.items.splice(i, 1);
-    else this.items.push({ kind: 'curve', sketchId: hit.sketchId, entityId: hit.entityId });
+    // A click on something chosen takes it away again (the whole outline).
+    const clicked = { kind: 'curve', sketchId: hit.sketchId, entityId: hit.entityId };
+    const same = new Set(this.curves([clicked]).map(itemKey));
+    const rest = this.items.filter((it) => !same.has(itemKey(it)));
+    this.items = rest.length < this.items.length ? rest : [...this.items, clicked];
     this.render();
     this.update();
     this.app.refreshHighlights();
   }
 
+  // The clicked curves, and everything connected to them.
+  curves(items = this.items) {
+    if (!this.whole) return items;
+    const out = new Map();
+    for (const it of items) {
+      const sk = this.app.doc.sketch(it.sketchId);
+      if (!sk) continue;
+      const linked = sk.entities.filter((en) => en.type === 'line' || en.type === 'arc');
+      const chain = chainsOf(linked).find((c) => c.segs.some((s) => s.src.id === it.entityId));
+      for (const id of chain ? chain.segs.map((s) => s.src.id) : [it.entityId]) out.set(`${sk.id}/${id}`, { kind: 'curve', sketchId: sk.id, entityId: id });
+    }
+    return [...out.values()];
+  }
+
   results() {
     const bySketch = new Map();
-    for (const it of this.items) {
+    for (const it of this.curves()) {
       const sk = this.app.doc.sketch(it.sketchId);
       const en = sk?.entities.find((x) => x.id === it.entityId);
       if (!en) continue;
       if (!bySketch.has(sk.id)) bySketch.set(sk.id, { sk, ents: [] });
       bySketch.get(sk.id).ents.push(en);
     }
-    const out = [];
-    for (const { sk, ents } of bySketch.values()) {
-      const loop = lineLoop(ents);
-      let created = [];
-      if (loop) {
-        const v = offsetPolygon(loop, this.distance);
-        created = v.map((a, i) => ({ type: 'line', a, b: v[(i + 1) % v.length] }));
-      } else created = ents.map((en) => offsetEntity(en, this.distance)).filter(Boolean);
-      out.push({ sk, created: created.map(({ id, ...rest }) => rest) });
-    }
-    return out;
+    return [...bySketch.values()].map(({ sk, ents }) => ({ sk, created: offsetCurves(ents, this.distance) }));
   }
 
   update() {
@@ -152,8 +168,9 @@ export class OffsetTool extends Tool {
   }
 
   apply() {
-    const res = this.results();
-    if (!res.length) return toast('Select curves to offset', { type: 'error' });
+    if (!this.items.length) return toast('Select curves to offset', { type: 'error' });
+    const res = this.results().filter((r) => r.created.length);
+    if (!res.length) return toast('These curves can’t be offset this far', { type: 'error' });
     for (const { sk, created } of res) this.app.cmd.setSketchEntities(sk.id, [...sk.entities, ...created], 'Offset');
     this.done();
   }

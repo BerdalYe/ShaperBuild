@@ -54,3 +54,15 @@ export function rayPlane(origin, dir, plane) {
   if (t < 0) return null;
   return [origin[0] + dir[0] * t, origin[1] + dir[1] * t, origin[2] + dir[2] * t];
 }
+
+// Closest point parameter along an axis line for a view ray.
+export function axisParam(ray, origin, dir) {
+  const w0 = [ray.origin[0] - origin[0], ray.origin[1] - origin[1], ray.origin[2] - origin[2]];
+  const d = ray.dir;
+  const b = d[0] * dir[0] + d[1] * dir[1] + d[2] * dir[2];
+  const dd = d[0] * w0[0] + d[1] * w0[1] + d[2] * w0[2];
+  const e = dir[0] * w0[0] + dir[1] * w0[1] + dir[2] * w0[2];
+  const den = 1 - b * b;
+  if (Math.abs(den) < 1e-6) return null;
+  return (e - b * dd) / den;
+}

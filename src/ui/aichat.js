@@ -19,6 +19,7 @@ const STEP_NAMES = {
   revolve: 'Revolve',
   fillet: 'Fillet',
   chamfer: 'Chamfer',
+  hole: 'Hole',
   shell: 'Shell',
   boolean: 'Combine bodies',
   move: 'Move',
@@ -46,6 +47,21 @@ function plainSchema(s) {
   if (s.anyOf) return { type: 'string', ...(s.description ? { description: s.description } : {}) };
   const out = {};
   for (const [k, v] of Object.entries(s)) if (k !== 'additionalProperties') out[k] = plainSchema(v);
+  return out;
+}
+
+// The chat so far as plain text, for another AI service: each kind of
+// service has its own way to write down tool calls and their results.
+export function plainHistory(history) {
+  const out = [];
+  for (const m of history) {
+    if (m.role !== 'user' && m.role !== 'assistant') continue;
+    const text = (typeof m.content === 'string' ? m.content : (m.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n')).trim();
+    if (!text) continue;
+    const last = out[out.length - 1];
+    if (last?.role === m.role) last.content += `\n${text}`;
+    else out.push({ role: m.role, content: text });
+  }
   return out;
 }
 
@@ -185,7 +201,19 @@ export class AiChat {
     const claude = this.config.provider === 'anthropic';
     const tools = claude ? app.ai.tools : app.ai.tools.filter((tl) => tl.name !== 'screenshot').map((tl) => ({ ...tl, input_schema: plainSchema(tl.input_schema) }));
     this.add(h('div.ai-msg.user', { str: text }));
-    this.history.push({ role: 'user', content: text });
+    if (this.claude !== undefined && this.claude !== claude) this.history = plainHistory(this.history);
+    this.claude = claude;
+    // What was sent stays as it was: the AI service then reuses it, and
+    // newer models refuse a chat whose start has changed. (So a new unit is
+    // told in the message.)
+    const start = !this.history.length;
+    if (start) this.system = this.systemPrompt();
+    const units = !start && this.units !== app.units ? `(The user now sees sizes in ${app.units}.)\n` : '';
+    this.units = app.units;
+    const history = this.history;
+    history.push({ role: 'user', content: units + text });
+    // "New chat" starts another history while this one is still busy.
+    const live = () => this.history === history;
     this.setBusy(true);
     this.stopped = false;
     const startSteps = app.doc.past.length;
@@ -193,34 +221,36 @@ export class AiChat {
     let reply = null;
     try {
       for (let turn = 0; turn < MAX_TURNS && !this.stopped; turn++) {
-        const res = await this.native.aiChat({ system: this.systemPrompt(), messages: this.history, tools });
+        const res = await this.native.aiChat({ system: this.system, messages: history, tools });
         if (this.stopped) break;
         if (res.error) {
           this.add(h('div.ai-msg.error', { str: t(res.error) }));
           break;
         }
-        this.history.push(res.message);
+        history.push(res.message);
         if (res.text?.trim()) reply = this.add(h('div.ai-msg.assistant', { str: res.text.trim() }));
         if (!res.calls.length) break;
         const results = [];
         for (const call of res.calls) {
           const step = this.add(h('div.ai-step', { html: `<span class="dot"></span><span>${t(STEP_NAMES[call.name] || call.name)}</span>` }));
           thinking.remove();
-          const out = this.stopped ? { text: 'Stopped by the user', error: true } : await app.ai.run(call.name, call.input);
+          const out = this.stopped ? { text: 'Stopped by the user', error: true } : call.problem ? { text: call.problem, error: true } : await app.ai.run(call.name, call.input);
           step.classList.add(out.error ? 'bad' : 'ok');
           if (out.error) step.append(h('div.ai-step-error', { text: out.text }));
           results.push({ call, out });
         }
-        this.list?.append(thinking);
-        this.history.push(...this.toolResults(results, claude));
+        if (live()) this.list?.append(thinking);
+        history.push(...this.toolResults(results, claude));
       }
     } catch (err) {
-      this.add(h('div.ai-msg.error', { str: err.message }));
+      if (live()) this.add(h('div.ai-msg.error', { str: err.message }));
     } finally {
       thinking.remove();
       this.setBusy(false);
-      if (this.stopped) this.add(h('div.ai-note', { text: 'Stopped.' }));
-      this.offerUndo(startSteps, reply);
+      if (live()) {
+        if (this.stopped) this.add(h('div.ai-note', { text: 'Stopped.' }));
+        this.offerUndo(startSteps, reply);
+      }
       this.input?.focus();
     }
   }

@@ -24,6 +24,8 @@ const P = {
   loft: '<rect x="4" y="15" width="16" height="5" rx="1"/><ellipse cx="12" cy="5.5" rx="4.5" ry="2"/><path d="M4 15l3.5-9.5M20 15l-3.5-9.5"/>',
   fillet: '<path d="M4 20V11a7 7 0 017-7h9"/><path d="M4 4h3M4 4v3" opacity=".55"/>',
   chamfer: '<path d="M4 20V10l6-6h10"/><path d="M4 4h3M4 4v3" opacity=".55"/>',
+  corner: '<path d="M4 20V13a7 7 0 0 1 7-7h9"/><path d="M4 9V6h3" stroke-dasharray="2 2" opacity=".6"/><circle cx="4" cy="13" r="1.4" fill="currentColor"/><circle cx="11" cy="6" r="1.4" fill="currentColor"/>',
+  hole: '<path d="M3.5 9L12 4.5 20.5 9v6L12 19.5 3.5 15z"/><path d="M3.5 9L12 13.5 20.5 9M12 13.5v6" opacity=".5"/><ellipse cx="12" cy="9" rx="3.6" ry="1.9" fill="currentColor" fill-opacity=".3"/>',
   shell: '<path d="M3.5 7.8L12 3l8.5 4.8v8.4L12 21l-8.5-4.8z"/><path d="M7.5 9.7L12 7.2l4.5 2.5v4.6L12 16.8l-4.5-2.5z"/>',
   union: '<path d="M12 6.8A6 6 0 1 0 12 17.2A6 6 0 1 0 12 6.8z" fill="currentColor" fill-opacity=".25"/>',
   subtract: '<path d="M12 6.8A6 6 0 1 0 12 17.2A6 6 0 0 1 12 6.8z" fill="currentColor" fill-opacity=".25"/><path d="M12 6.8A6 6 0 1 1 12 17.2" stroke-dasharray="2 2" opacity=".6"/>',
