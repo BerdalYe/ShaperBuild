@@ -1,7 +1,7 @@
 // DXF: 2D drawings for laser cutters, CNC and other CAD apps. Sketch curves
 // are written in their plane's coordinates (millimetres); reading turns
 // lines, circles, arcs, polylines, ellipses and splines into sketch curves.
-import { sampleSpline, controlSplinePoints, TAU } from './geom2d.js';
+import { sampleSpline, controlSplinePoints, affineEntity, TAU } from './geom2d.js';
 
 const n = (v) => String(+(+v).toFixed(6));
 
@@ -181,6 +181,13 @@ function deBoor(k, knots, ctrl, u) {
   return d[k];
 }
 
+const MIRROR = [-1, 0, 0, 1, 0, 0];
+// (Not push(...from): that has a limit, and drawings can be very long.)
+const putAll = (to, from) => {
+  for (const x of from) to.push(x);
+};
+const MOST = 300000; // curves; more than a sketch can hold anyway
+
 // DXF text -> { entities, skipped }. Coordinates in millimetres.
 export function parseDXF(text) {
   const P = pairs(text);
@@ -191,13 +198,10 @@ export function parseDXF(text) {
       break;
     }
   }
-  // Only the ENTITIES section (blocks are not expanded).
-  let start = P.findIndex((p, i) => p[0] === 2 && p[1] === 'ENTITIES' && P[i - 1]?.[1] === 'SECTION');
-  if (start < 0) start = 0;
-  const entities = [];
+  const section = (name) => P.findIndex((p, i) => p[0] === 2 && p[1] === name && P[i - 1]?.[1] === 'SECTION');
   const skipped = new Map();
   const S = (v) => +v * scale;
-  let i = start + 1;
+  let i = 0;
   const readEntity = () => {
     const type = P[i][1];
     const codes = [];
@@ -212,13 +216,85 @@ export function parseDXF(text) {
     const f = codes.find((x) => x[0] === c);
     return f ? +f[1] : d;
   };
-  while (i < P.length) {
-    if (P[i][0] !== 0) {
+  // Entities up to the end of a section or block; a POLYLINE's points come
+  // as entities of their own.
+  const readList = () => {
+    const list = [];
+    while (i < P.length) {
+      if (P[i][0] !== 0) {
+        i++;
+        continue;
+      }
+      if (['ENDSEC', 'EOF', 'ENDBLK'].includes(P[i][1])) break;
+      const en = readEntity();
+      if (en.type === 'POLYLINE') {
+        en.verts = [];
+        while (i < P.length && P[i][1] === 'VERTEX') en.verts.push(readEntity().codes);
+        if (P[i]?.[1] === 'SEQEND') readEntity();
+      }
+      list.push(en);
+    }
+    return list;
+  };
+  // Blocks: groups of entities that are placed with INSERT.
+  const blocks = new Map();
+  i = section('BLOCKS') + 1;
+  while (i > 0 && i < P.length && P[i][1] !== 'ENDSEC') {
+    if (P[i][0] !== 0 || P[i][1] !== 'BLOCK') {
       i++;
       continue;
     }
-    if (P[i][1] === 'ENDSEC' || P[i][1] === 'EOF') break;
-    const { type, codes } = readEntity();
+    const { codes } = readEntity();
+    blocks.set(codes.find((c) => c[0] === 2)?.[1], { base: [S(get(codes, 10)), S(get(codes, 20))], list: readList() });
+  }
+  i = Math.max(0, section('ENTITIES')) + 1;
+  const entities = [];
+  const add = (list, depth = 0) => {
+    for (const en of list) {
+      // Sheets with frames and title blocks are not part of the drawing.
+      if (depth === 0 && get(en.codes, 67) === 1) continue;
+      if (en.type === 'INSERT') putAll(entities, insert(en.codes, depth));
+      else {
+        const got = convert(en);
+        // Drawn on the back of the plane: x runs the other way.
+        const back = get(en.codes, 230, 1) < 0 && ['CIRCLE', 'ARC', 'LWPOLYLINE', 'POLYLINE'].includes(en.type);
+        putAll(entities, back ? got.map((e) => affineEntity(e, MIRROR)) : got);
+      }
+    }
+  };
+  // The curves of a placed block.
+  const insert = (codes, depth) => {
+    const block = blocks.get(codes.find((c) => c[0] === 2)?.[1]);
+    if (!block || depth > 7) {
+      skipped.set('INSERT', (skipped.get('INSERT') || 0) + 1);
+      return [];
+    }
+    const from = entities.length;
+    add(block.list, depth + 1);
+    const inside = entities.splice(from);
+    const t = (get(codes, 50) * Math.PI) / 180;
+    const [c, n] = [Math.cos(t), Math.sin(t)];
+    const [sx, sy] = [get(codes, 41, 1) || 1, get(codes, 42, 1) || 1];
+    const out = [];
+    const cols = Math.max(1, get(codes, 70, 1));
+    const rows = Math.max(1, get(codes, 71, 1));
+    for (let q = 0; q < rows; q++) {
+      for (let k = 0; k < cols; k++) {
+        if (entities.length + out.length + inside.length > MOST) return out;
+        const [dx, dy] = [k * S(get(codes, 44)), q * S(get(codes, 45))];
+        const o = [S(get(codes, 10)) + c * dx - n * dy, S(get(codes, 20)) + n * dx + c * dy];
+        const m = [c * sx, n * sx, -n * sy, c * sy, o[0] - c * sx * block.base[0] + n * sy * block.base[1], o[1] - n * sx * block.base[0] - c * sy * block.base[1]];
+        for (const e of inside) {
+          const moved = affineEntity(e, m);
+          out.push(get(codes, 230, 1) < 0 ? affineEntity(moved, MIRROR) : moved);
+        }
+      }
+    }
+    return out;
+  };
+  // One entity as sketch curves.
+  const convert = ({ type, codes, verts: points }) => {
+    const entities = [];
     switch (type) {
       case 'LINE':
         entities.push({ type: 'line', a: [S(get(codes, 10)), S(get(codes, 20))], b: [S(get(codes, 11)), S(get(codes, 21))] });
@@ -240,18 +316,14 @@ export function parseDXF(text) {
           else if (c === 20 && verts.length) verts[verts.length - 1].p[1] = S(v);
           else if (c === 42 && verts.length) verts[verts.length - 1].bulge = +v;
         }
-        entities.push(...polyEntities(verts, closed));
+        putAll(entities, polyEntities(verts, closed));
         break;
       }
       case 'POLYLINE': {
         const closed = (get(codes, 70) & 1) === 1;
-        const verts = [];
-        while (i < P.length && P[i][1] === 'VERTEX') {
-          const v = readEntity();
-          verts.push({ p: [S(get(v.codes, 10)), S(get(v.codes, 20))], bulge: get(v.codes, 42) });
-        }
-        if (P[i]?.[1] === 'SEQEND') readEntity();
-        entities.push(...polyEntities(verts, closed));
+        // Points that only steer a smoothed polyline are not on it.
+        const verts = points.filter((v) => !(get(v, 70) & 16)).map((v) => ({ p: [S(get(v, 10)), S(get(v, 20))], bulge: get(v, 42) }));
+        putAll(entities, polyEntities(verts, closed));
         break;
       }
       case 'ELLIPSE': {
@@ -305,9 +377,16 @@ export function parseDXF(text) {
         }
         break;
       }
+      // Texts that belong to a block.
+      case 'ATTRIB':
+      case 'ATTDEF':
+      case 'SEQEND':
+        break;
       default:
         skipped.set(type, (skipped.get(type) || 0) + 1);
     }
-  }
+    return entities;
+  };
+  add(readList());
   return { entities, skipped: Object.fromEntries(skipped) };
 }

@@ -61,6 +61,7 @@ export class ImageView {
   }
 
   setHighlight(color) {
+    this.highlight = color;
     this.lineMat.color.set(color || this.ctx.theme.edge);
     this.lineMat.opacity = color ? 1 : 0.35;
   }

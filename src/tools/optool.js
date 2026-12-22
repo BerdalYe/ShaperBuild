@@ -220,6 +220,11 @@ export class OpTool extends Tool {
 
   // ---- preview / apply -------------------------------------------------
 
+  // Everything the result depends on.
+  stateKey() {
+    return JSON.stringify({ s: this.slots.map((s) => s.items.map(itemKey)), v: this.values });
+  }
+
   schedule() {
     clearTimeout(this.timer);
     this.updateHandles?.();
@@ -233,7 +238,7 @@ export class OpTool extends Tool {
   }
 
   async runPreview() {
-    const key = JSON.stringify({ s: this.slots.map((s) => s.items.map(itemKey)), v: this.values });
+    const key = this.stateKey();
     const res = await this.runner.request(key);
     if (res.stale) {
       if (res.value) this.app.kernel.call('release', { ids: res.value.bodies.map((b) => b.id) }).catch(() => {});
@@ -289,12 +294,23 @@ export class OpTool extends Tool {
   }
 
   async apply() {
+    // Enter (or Done) again while the first one is still being worked out.
+    if (this.applying) return;
     if (!this.ready()) {
       toast('Select what the tool needs first', { type: 'error' });
       return;
     }
+    this.applying = true;
+    try {
+      await this.applyNow();
+    } finally {
+      this.applying = false;
+    }
+  }
+
+  async applyNow() {
     clearTimeout(this.timer);
-    const key = JSON.stringify({ s: this.slots.map((s) => s.items.map(itemKey)), v: this.values });
+    const key = this.stateKey();
     let result = this.result && this.resultKey === key ? this.result : null;
     if (!result) {
       try {
@@ -309,6 +325,11 @@ export class OpTool extends Tool {
       }
     }
     if (!result) return;
+    // Cancelled (or another tool opened) while it was being worked out.
+    if (this.app.tools.active !== this) {
+      this.app.kernel.call('release', { ids: result.bodies.map((b) => b.id) }).catch(() => {});
+      return;
+    }
     result.committed = true;
     this.result = result;
     this.app.clearResultPreview();

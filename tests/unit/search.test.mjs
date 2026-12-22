@@ -32,3 +32,10 @@ test('every word of the query must match', () => {
   assert.deepEqual(best('print stl'), ['Export STL…']);
   assert.deepEqual(best('zzz'), []);
 });
+
+test('in another language the English name counts like the shown one', () => {
+  const fillet = { label: 'Avrunding', english: 'Fillet', keywords: 'round radius' };
+  const corner = { label: 'Rund av hjørne', english: 'Round corner', keywords: 'fillet round' };
+  assert.ok(matchScore('fillet', fillet) > matchScore('fillet', corner));
+  assert.ok(matchScore('avrund', fillet) > 0);
+});

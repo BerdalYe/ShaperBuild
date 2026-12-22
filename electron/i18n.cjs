@@ -9,6 +9,7 @@ const NB = {
   'Settings…': 'Innstillinger…',
   File: 'Fil',
   'New Design': 'Ny modell',
+  'ShaperBuild stopped working several times in a row. Restart the computer or update the graphics driver, then try again.': 'ShaperBuild sluttet å virke flere ganger på rad. Start datamaskinen på nytt eller oppdater skjermdriveren, og prøv igjen.',
   'Open…': 'Åpne…',
   'Open Recent': 'Åpne nylige',
   'Clear Recent': 'Tøm listen',

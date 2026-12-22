@@ -77,6 +77,18 @@ try {
     'every AI step is a History step',
   );
 
+  step('screw holes, without changing the sizes the user drills with');
+  const block = (await json('add_shape', { shape: 'box', width: 40, depth: 30, height: 12, position: [0, -200, 0] })).created[0].id;
+  await A(() => (window.__shaper.settings.hole = { kind: 'simple', screw: 'custom', diameter: 7 }));
+  await json('hole', { body_id: block, face: 'top', screw: 'M4', head: 'counterbore', points: [{ x: -12, y: 0 }, { x: 12, y: 0 }] });
+  near(await vol(block), 40 * 30 * 12 - 2 * Math.PI * (2.25 ** 2 * (12 - 4.4) + 4 ** 2 * 4.4), 1);
+  await json('hole', { body_id: block, face: 'front', diameter: 5, depth: 8 });
+  near(await vol(block), 40 * 30 * 12 - 2 * Math.PI * (2.25 ** 2 * (12 - 4.4) + 4 ** 2 * 4.4) - Math.PI * 2.5 ** 2 * 8, 1);
+  assert.equal(await A(() => window.__shaper.settings.hole.diameter), 7);
+  assert.match((await run('hole', { body_id: block, face: 'top', screw: 'M7' })).text, /No screw size/);
+  assert.match((await run('hole', { body_id: block, face: 'top' })).text, /screw size or a diameter/);
+  await json('delete', { ids: [block] });
+
   step('mistakes come back as messages the AI can read');
   const bad = await run('fillet', { body_id: 'b99', edges: 'all', radius: 1 });
   assert.equal(bad.error, true);
@@ -238,6 +250,42 @@ try {
   assert.equal(await A(() => window.__shaper.doc.bodies.length), bodiesBefore - 1);
   assert.equal(await A(() => window.__shaper.doc.bodies.some((b) => b.name === 'Cube')), false);
   claude.server.close();
+
+  step('switching service keeps the chat; a step that was cut off is not run');
+  const switched = await fakeService([
+    { choices: [{ finish_reason: 'length', message: { role: 'assistant', content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name: 'add_shape', arguments: '{"shape":"box","wid' } }] } }] },
+    { choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'It is 30 mm.' } }] },
+  ]);
+  const count = await A(() => window.__shaper.doc.bodies.length);
+  await A(async (url) => {
+    await window.native.aiSave({ provider: 'custom', baseUrl: url, model: 'llama3.1', key: '' });
+    await window.__shaper.aiChat.refresh();
+  }, switched.url);
+  await win.locator('.ai-input').fill('how big was it?');
+  await win.locator('.ai-input').press('Enter');
+  await win.waitForSelector('.ai-msg.assistant >> text=It is 30 mm', { timeout: 60000 });
+  assert.deepEqual(switched.seen[0].body.messages.slice(1).map((m) => [m.role, typeof m.content]), [['user', 'string'], ['assistant', 'string'], ['user', 'string']]);
+  assert.match(switched.seen[0].body.messages[2].content, /Making a 30 mm cube[\s\S]*Done: a 30 mm cube/);
+  assert.match(switched.seen[1].body.messages.at(-1).content, /cut off/);
+  assert.equal(await A(() => window.__shaper.doc.bodies.length), count, 'the half step made nothing');
+  switched.server.close();
+
+  step('New chat while the AI works: the old answer does not end up in it');
+  let answer;
+  const slow = http.createServer((req, res) => {
+    req.resume();
+    answer = () => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'Too late' } }] }));
+  });
+  await new Promise((resolve) => slow.listen(0, '127.0.0.1', resolve));
+  await A((url) => window.native.aiSave({ provider: 'custom', baseUrl: url }), `http://127.0.0.1:${slow.address().port}`);
+  await win.locator('.ai-input').fill('something slow');
+  await win.locator('.ai-input').press('Enter');
+  for (let i = 0; !answer && i < 100; i++) await win.waitForTimeout(50);
+  await win.locator('.ai-new').click();
+  answer();
+  await win.waitForFunction(() => !window.__shaper.aiChat.busy);
+  assert.deepEqual(await A(() => [window.__shaper.aiChat.history.length, document.querySelectorAll('.ai-list .ai-msg, .ai-list .ai-note').length]), [0, 0]);
+  slow.close();
 
   step('chat with an OpenAI-style service (Ollama, LM Studio, OpenAI…)');
   const other = await fakeService([

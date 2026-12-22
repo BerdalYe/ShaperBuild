@@ -603,34 +603,46 @@ export class Commands {
     return [...new Set(this.app.selection.list.map((it) => it.bodyId).filter(Boolean))];
   }
 
-  async duplicate(ids = this.selectedBodyIds()) {
+  // Copy what is selected (or these bodies), then hand the copies to Move:
+  // they start out exactly on top of the originals.
+  async duplicate(ids = null) {
     const app = this.app;
-    const sketches = app.selection.list.filter((it) => it.kind === 'sketch').map((it) => it.sketchId);
-    const curves = app.curvesOf(app.selection.list.filter((it) => !sketches.includes(it.sketchId)));
-    if (!ids.length && !sketches.length && !curves.size) return toast('Select something to duplicate');
-    if (curves.size && !ids.length && !sketches.length) return this.duplicateCurves(curves);
+    const list = ids ? [] : app.selection.list;
+    const bodies = ids || this.selectedBodyIds();
+    const sketches = list.filter((it) => it.kind === 'sketch').map((it) => it.sketchId);
+    const curves = app.curvesOf(list.filter((it) => !sketches.includes(it.sketchId)));
+    if (!bodies.length && !sketches.length && !curves.size) return toast('Select something to duplicate');
+    const matrix = new THREE.Matrix4().elements;
     let result = { bodies: [], removed: [] };
-    if (ids.length) {
-      result = await app.kernel.call('transform', { ids: ids.map((id) => this.doc.body(id).shapeId), matrix: new THREE.Matrix4().elements, copy: true });
+    if (bodies.length) {
+      try {
+        result = await app.kernel.call('transform', { ids: bodies.map((id) => this.doc.body(id).shapeId), matrix, copy: true });
+      } catch (err) {
+        return toast(err.message, { type: 'error', ms: 5000 });
+      }
     }
     // Name copies after their originals.
-    const names = new Map(ids.map((id) => [this.doc.body(id).shapeId, this.doc.body(id).name]));
-    this.applyResult('Duplicate', result, { sketches: sketches.map((id) => ({ id, matrix: new THREE.Matrix4().elements, copy: true })) });
-    this.doc.replaceSilently((d) => {
-      for (const r of result.bodies) {
-        const b = d.bodies.find((x) => x.shapeId === r.id);
-        if (b && names.has(r.from)) d.updateBody(b.id, { name: t('{name} copy', { name: names.get(r.from) }) });
-      }
-    });
-    toast(tn(ids.length + sketches.length, 'Duplicated 1 item — use Move to place the copy', 'Duplicated {n} items — use Move to place the copy'), { ms: 2200 });
-  }
-
-  // Copy curves in their own sketch, then hand the copies to Move to place.
-  duplicateCurves(curves) {
-    const app = this.app;
-    const opts = { curves: [...curves].map(([id, ids]) => ({ id, ids: [...ids], matrix: new THREE.Matrix4().elements, copy: true })) };
-    this.applyResult('Duplicate', { bodies: [], removed: [] }, opts);
-    app.selection.set(opts.curves.flatMap((st) => (st.created || []).map((entityId) => ({ kind: 'curve', sketchId: st.id, entityId }))));
+    const names = new Map(bodies.map((id) => [this.doc.body(id)?.shapeId, this.doc.body(id)?.name]));
+    const had = new Set(this.doc.sketches.map((s) => s.id));
+    const opts = {
+      sketches: sketches.map((id) => ({ id, matrix, copy: true })),
+      curves: [...curves].map(([id, set]) => ({ id, ids: [...set], matrix, copy: true })),
+    };
+    const created = this.applyResult('Duplicate', result, opts);
+    if (created.length) {
+      this.doc.replaceSilently((d) => {
+        for (const r of result.bodies) {
+          const b = d.bodies.find((x) => x.shapeId === r.id);
+          if (b && names.get(r.from)) d.updateBody(b.id, { name: t('{name} copy', { name: names.get(r.from) }) });
+        }
+      });
+    }
+    app.selection.set([
+      ...created.map((bodyId) => ({ kind: 'body', bodyId })),
+      ...this.doc.sketches.filter((s) => !had.has(s.id)).map((s) => ({ kind: 'sketch', sketchId: s.id })),
+      ...opts.curves.flatMap((st) => (st.created || []).map((entityId) => ({ kind: 'curve', sketchId: st.id, entityId }))),
+    ]);
+    if (app.visual) return;
     app.tools.activate('move', { force: true });
     toast('Drag an arrow to place the copy', { ms: 2200 });
   }

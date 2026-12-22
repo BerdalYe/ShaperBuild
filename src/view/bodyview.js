@@ -234,6 +234,12 @@ export class BodyView {
   }
 
   // highlight: { body: color|null, faces: Map(index -> color), edges: Map(index -> color) }
+  // Part of the design as people see it: drawn, or standing behind a tool's
+  // preview of its new shape (`covered`), where it can still be clicked.
+  get shown() {
+    return this.group.visible || !!this.covered;
+  }
+
   setHighlight(h) {
     this.highlight = h;
     this.applyColors();

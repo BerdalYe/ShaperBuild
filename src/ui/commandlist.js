@@ -59,22 +59,23 @@ export function appCommands(app) {
   ];
 }
 
-// Score how well `query` matches an entry; 0 = no match.
-export function matchScore(query, { label, keywords = '', desc = '' }) {
+// Score how well `query` matches an entry; 0 = no match. In another
+// language, an entry's English name (`english`) counts like its own.
+export function matchScore(query, { label, english = label, keywords = '', desc = '' }) {
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!terms.length) return 0;
-  const l = label.toLowerCase();
-  const words = l.split(/[^\p{L}\p{N}]+/u);
+  const names = [...new Set([label, english])].map((l) => l.toLowerCase());
+  const words = names.flatMap((l) => l.split(/[^\p{L}\p{N}]+/u));
   const kw = keywords.toLowerCase().split(/\s+/);
   const d = desc.toLowerCase();
   let total = 0;
   for (const t of terms) {
     let s = 0;
-    if (l.startsWith(t)) s = 100;
+    if (names.some((l) => l.startsWith(t))) s = 100;
     else if (words.some((w) => w.startsWith(t))) s = 80;
     else if (kw.includes(t)) s = 70;
     else if (kw.some((w) => w.startsWith(t))) s = 50;
-    else if (l.includes(t)) s = 30;
+    else if (names.some((l) => l.includes(t))) s = 30;
     else if (t.length > 2 && d.includes(t)) s = 10;
     if (!s) return 0;
     total += s;

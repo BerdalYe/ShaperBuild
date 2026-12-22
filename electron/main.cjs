@@ -119,6 +119,36 @@ function saveWindowState() {
   } catch {}
 }
 
+// ---- writing files -----------------------------------------------------------
+
+// Write next to the file, then swap it in: a power cut or a full disk in the
+// middle of saving never leaves a half-written design behind.
+async function writeSafely(file, data) {
+  let target = file;
+  let mode;
+  try {
+    target = await fs.promises.realpath(file); // follow links
+    mode = (await fs.promises.stat(target)).mode;
+  } catch {} // a new file
+  const tmp = path.join(path.dirname(target), `.${path.basename(target)}.${process.pid}-${crypto.randomBytes(3).toString('hex')}.tmp`);
+  try {
+    const f = await fs.promises.open(tmp, 'wx', mode);
+    try {
+      await f.writeFile(data);
+      await f.sync().catch(() => {});
+    } finally {
+      await f.close();
+    }
+    await fs.promises.rename(tmp, target);
+  } catch (err) {
+    await fs.promises.rm(tmp, { force: true }).catch(() => {});
+    // Some folders refuse new files or the swap (the file is open in another
+    // program, a network drive): write straight to the file there.
+    if (!['EPERM', 'EACCES', 'EBUSY', 'EXDEV', 'EROFS', 'ENOTSUP', 'EINVAL', 'ENAMETOOLONG'].includes(err.code)) throw err;
+    await fs.promises.writeFile(target, data);
+  }
+}
+
 // ---- autosave / recovery ---------------------------------------------------
 
 function recoveryFile() {
@@ -127,8 +157,8 @@ function recoveryFile() {
 
 ipcMain.handle('recovery:write', async (_e, data, meta) => {
   await fs.promises.mkdir(path.dirname(recoveryFile()), { recursive: true });
-  await fs.promises.writeFile(recoveryFile(), Buffer.from(data));
-  await fs.promises.writeFile(`${recoveryFile()}.json`, JSON.stringify({ ...meta, saved: Date.now() }));
+  await writeSafely(recoveryFile(), Buffer.from(data));
+  await writeSafely(`${recoveryFile()}.json`, JSON.stringify({ ...meta, saved: Date.now() }));
   return true;
 });
 
@@ -168,7 +198,7 @@ function openPaths(paths) {
 }
 
 function filesFromArgv(argv) {
-  return argv.slice(app.isPackaged ? 1 : 2).filter((a) => !a.startsWith('-') && /\.(shaperbuild|stl|obj|step|stp|3mf)$/i.test(a));
+  return argv.slice(app.isPackaged ? 1 : 2).filter((a) => !a.startsWith('-') && /\.(shaperbuild|stl|obj|step|stp|3mf|dxf|svg)$/i.test(a));
 }
 
 function createWindow() {
@@ -212,6 +242,22 @@ function createWindow() {
   });
   win.webContents.on('will-navigate', (e, url) => {
     if (!url.startsWith(`${SCHEME}://`)) e.preventDefault();
+  });
+
+  // The page crashed (out of memory, a graphics driver): start it again. The
+  // autosaved copy is offered then. Give up if it keeps happening.
+  const crashes = [];
+  win.webContents.on('render-process-gone', (_e, { reason }) => {
+    if (reason === 'clean-exit' || !win || win.isDestroyed()) return;
+    console.error(`The window stopped working (${reason})`);
+    rendererReady = false;
+    dirty = false;
+    crashes.push(Date.now());
+    if (crashes.filter((at) => at > Date.now() - 60000).length > 3) {
+      dialog.showErrorBox('ShaperBuild', i18n.t('ShaperBuild stopped working several times in a row. Restart the computer or update the graphics driver, then try again.'));
+      return;
+    }
+    win.webContents.reload();
   });
 
   win.on('close', (e) => {
@@ -367,7 +413,7 @@ ipcMain.handle('fs:read', async (_e, file) => {
 });
 
 ipcMain.handle('fs:write', async (_e, file, data) => {
-  await fs.promises.writeFile(file, Buffer.from(data));
+  await writeSafely(file, Buffer.from(data));
   return true;
 });
 

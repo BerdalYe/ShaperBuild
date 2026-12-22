@@ -122,7 +122,8 @@ try {
   await win.locator('.acct-form input[type=email]').fill('maker@example.com');
   await win.locator('.acct-form input[type=password]').fill(WRONG);
   await win.locator('.acct-submit').click();
-  await win.waitForFunction(() => /Wrong email or password/.test(document.querySelector('.acct-msg')?.textContent || ''));
+  await win.waitForSelector('.acct-msg.error');
+  assert.equal(await win.locator('.acct-msg').innerText(), 'Wrong email or password');
   await win.locator('.acct-form input[type=password]').fill(PASS);
   await win.locator('.acct-submit').click();
   await win.waitForFunction(() => document.querySelectorAll('.cloud-card').length === 1);

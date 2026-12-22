@@ -350,8 +350,9 @@ export class Document extends Emitter {
     return next.label;
   }
 
-  markSaved() {
-    this.saved = this.state;
+  // `state`: what was written to the file (changes since then stay unsaved).
+  markSaved(state = this.state) {
+    this.saved = state;
     this.emit('saved');
   }
 

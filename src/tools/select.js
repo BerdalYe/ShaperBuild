@@ -7,7 +7,7 @@ import { solveSketch, refsAt, entityPoints, measure, CONSTRAINT_INFO } from '../
 import { planeFrame, to2D, rayPlane } from '../core/plane.js';
 import { sampleEntity } from '../core/geom2d.js';
 
-export const SELECT_KINDS = ['handle', 'spoint', 'curve', 'edge', 'region', 'face', 'body', 'plane', 'image'];
+export const SELECT_KINDS = ['handle', 'spoint', 'curve', 'edge', 'region', 'face', 'body', 'plane', 'axis', 'image'];
 
 export class SelectTool extends Tool {
   get pickKinds() {
@@ -33,7 +33,7 @@ export class SelectTool extends Tool {
 
   // With "Bodies only", a face stands for its whole body.
   filtered(hit) {
-    if (hit?.kind === 'face' && this.app.settings.selectFilter === 'bodies') return { kind: 'body', bodyId: hit.bodyId, point: hit.point };
+    if (hit?.kind === 'face' && this.app.settings.selectFilter === 'bodies') return { kind: 'body', bodyId: hit.bodyId };
     return hit;
   }
 
@@ -289,6 +289,20 @@ export class SelectTool extends Tool {
       return s && s[0] >= r.l && s[0] <= r.r && s[1] >= r.t && s[1] <= r.b;
     };
     const test = (pts) => (crossing ? pts.some(inside) : pts.length > 0 && pts.every(inside));
+    // Lines count as touched where they pass through the box, too.
+    const testLine = (pts) => {
+      if (!crossing) return test(pts);
+      const s = pts.map((p) => vp.worldToScreen(p));
+      return s.some((q, i) => q && i && s[i - 1] && segmentTouchesBox(s[i - 1], q, r));
+    };
+    const edgePoints = (view, index) => {
+      const S = view.data.edgeSegments;
+      const out = [];
+      for (const [start, count] of view.edgeSegRanges?.[index] || []) {
+        for (let i = start; i < start + count; i++) out.push([S[i * 6], S[i * 6 + 1], S[i * 6 + 2]], [S[i * 6 + 3], S[i * 6 + 4], S[i * 6 + 5]]);
+      }
+      return out;
+    };
     const items = [];
     // Points of a body's shaded mesh (or of one face), at most ~4000.
     const meshPoints = (view, ranges) => {
@@ -310,20 +324,47 @@ export class SelectTool extends Tool {
         });
         continue;
       }
-      if (filter === 'edges') continue;
-      if (test(meshPoints(view)) || centre.some((c) => c.bodyId === id)) items.push({ kind: 'body', bodyId: id });
+      const edges = view.edgeSegRanges ? view.edgeSegRanges.map((_, index) => index) : [];
+      if (filter === 'edges') {
+        for (const index of edges) if (testLine(edgePoints(view, index))) items.push({ kind: 'edge', bodyId: id, index });
+        continue;
+      }
+      if (test(meshPoints(view)) || centre.some((c) => c.bodyId === id) || (crossing && edges.some((index) => testLine(edgePoints(view, index))))) items.push({ kind: 'body', bodyId: id });
     }
     if (filter !== 'faces' && filter !== 'bodies') {
       for (const [sid, view] of vp.sketchViews) {
         if (!view.group.visible) continue;
         for (const en of view.sketch.entities) {
           const pts = sampleEntity(en, 24).map((p) => [view.frame.o[0] + view.frame.x[0] * p[0] + view.frame.y[0] * p[1], view.frame.o[1] + view.frame.x[1] * p[0] + view.frame.y[1] * p[1], view.frame.o[2] + view.frame.x[2] * p[0] + view.frame.y[2] * p[1]]);
-          if (test(pts)) items.push({ kind: 'curve', sketchId: sid, entityId: en.id });
+          if (en.type === 'point' ? test(pts) : testLine(pts)) items.push({ kind: 'curve', sketchId: sid, entityId: en.id });
         }
       }
     }
-    if (add) items.forEach((it) => app.selection.has(it) || app.selection.add(it));
-    else app.selection.set(items);
+    const picked = items.map((it) => app.selectionItem(it));
+    app.selection.set(add ? [...app.selection.list, ...picked] : picked);
   }
+}
+
+// Does the line from a to b (pixels) pass through the box { l, r, t, b }?
+export function segmentTouchesBox(a, b, box) {
+  let t0 = 0;
+  let t1 = 1;
+  const d = [b[0] - a[0], b[1] - a[1]];
+  for (const [p, q] of [
+    [-d[0], a[0] - box.l],
+    [d[0], box.r - a[0]],
+    [-d[1], a[1] - box.t],
+    [d[1], box.b - a[1]],
+  ]) {
+    if (p === 0) {
+      if (q < 0) return false;
+      continue;
+    }
+    const t = q / p;
+    if (p < 0) t0 = Math.max(t0, t);
+    else t1 = Math.min(t1, t);
+    if (t0 > t1) return false;
+  }
+  return true;
 }
 

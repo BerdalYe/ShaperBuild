@@ -473,8 +473,6 @@ export function translateEntity(ent, d) {
   }
 }
 
-// Offset a closed or open chain of lines/arcs is complex; this offsets single
-// entities (lines sideways, circles/arcs radially).
 // Turn a curve by `angle` radians about point c.
 export function rotateEntity(ent, c, angle) {
   const cs = Math.cos(angle);
@@ -498,6 +496,55 @@ export function rotateEntity(ent, c, angle) {
   }
 }
 
+// A curve through the transform [a, b, c, d, e, f], which maps (x, y) to
+// (ax + cy + e, bx + dy + f). Circles can become ellipses, and arcs splines.
+export function affineEntity(ent, m) {
+  const at = (p) => [m[0] * p[0] + m[2] * p[1] + m[4], m[1] * p[0] + m[3] * p[1] + m[5]];
+  const u = [m[0], m[1]];
+  const v = [m[2], m[3]];
+  const flip = cross(u, v) < 0;
+  // Turned, scaled evenly or mirrored: round things stay round.
+  const s = len(u);
+  const even = Math.abs(len(v) - s) < 1e-9 * s && Math.abs(dot(u, v)) < 1e-9 * s * s;
+  switch (ent.type) {
+    case 'line':
+      return { ...ent, a: at(ent.a), b: at(ent.b) };
+    case 'point':
+      return { ...ent, p: at(ent.p) };
+    case 'spline':
+      return { ...ent, cache: null, pts: ent.pts.map(at) };
+    case 'arc': {
+      if (!even) return { ...rest(ent), type: 'spline', pts: sampleEntity(ent, 64).map(at) };
+      const t = angleOf(u);
+      return { ...ent, c: at(ent.c), r: ent.r * s, a0: normAngle(flip ? t - ent.a1 : ent.a0 + t), a1: normAngle(flip ? t - ent.a0 : ent.a1 + t) };
+    }
+    case 'circle':
+      if (even) return { ...ent, c: at(ent.c), r: ent.r * s };
+    // falls through
+    case 'ellipse': {
+      const rx = ent.type === 'circle' ? ent.r : ent.rx;
+      const ry = ent.type === 'circle' ? ent.r : ent.ry;
+      const [c, n] = [Math.cos(ent.rot || 0), Math.sin(ent.rot || 0)];
+      const dir = (x, y) => [m[0] * x + m[2] * y, m[1] * x + m[3] * y];
+      // Two radii of the new ellipse, turned until they stand square.
+      const p = mul(dir(c, n), rx);
+      const q = mul(dir(-n, c), ry);
+      const k = Math.atan2(2 * dot(p, q), dot(p, p) - dot(q, q)) / 2;
+      const a = add(mul(p, Math.cos(k)), mul(q, Math.sin(k)));
+      const b = add(mul(p, -Math.sin(k)), mul(q, Math.cos(k)));
+      if (Math.abs(len(a) - len(b)) < 1e-9 * len(a)) return { ...rest(ent), type: 'circle', c: at(ent.c), r: len(a) };
+      return { ...rest(ent), type: 'ellipse', c: at(ent.c), rx: len(a), ry: len(b), rot: angleOf(a) };
+    }
+    default:
+      return ent;
+  }
+}
+
+// What a curve keeps when it becomes another kind of curve.
+const rest = (ent) => ({ ...(ent.id ? { id: ent.id } : {}), ...(ent.construction ? { construction: true } : {}) });
+
+// One curve moved over: a line sideways, a circle or arc outwards. (Connected
+// curves: see offset.js.)
 export function offsetEntity(ent, d) {
   if (ent.type === 'line') {
     const v = sub(ent.b, ent.a);
@@ -508,23 +555,6 @@ export function offsetEntity(ent, d) {
   if (ent.type === 'circle' || ent.type === 'arc') return ent.r + d > 1e-6 ? { ...ent, r: ent.r + d } : null;
   if (ent.type === 'ellipse') return ent.rx + d > 1e-6 && ent.ry + d > 1e-6 ? { ...ent, rx: ent.rx + d, ry: ent.ry + d } : null;
   return null;
-}
-
-// If `lines` form one closed loop, return its vertices in order.
-export function lineLoop(lines, eps = 1e-6) {
-  if (lines.length < 3 || lines.some((l) => l.type !== 'line')) return null;
-  const rest = lines.slice(1);
-  const verts = [lines[0].a, lines[0].b];
-  while (rest.length) {
-    const last = verts[verts.length - 1];
-    const i = rest.findIndex((l) => samePoint(l.a, last, eps) || samePoint(l.b, last, eps));
-    if (i < 0) return null;
-    const l = rest.splice(i, 1)[0];
-    verts.push(samePoint(l.a, last, eps) ? l.b : l.a);
-  }
-  if (!samePoint(verts[0], verts[verts.length - 1], eps)) return null;
-  verts.pop();
-  return verts;
 }
 
 export function signedArea(verts) {

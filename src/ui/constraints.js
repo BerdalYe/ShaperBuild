@@ -280,7 +280,7 @@ export class ConstraintLayer {
     }
     if (pts.length === 1 && ents.length === 1) {
       if (lines.length === 1) add('midpoint', { p: pts[0], e: lines[0].id });
-      add('onCurve', { p: pts[0], e: ents[0].id });
+      if (lines.length || rounds.length) add('onCurve', { p: pts[0], e: ents[0].id });
     }
     if (pts.length === 2 && !ents.length) {
       add('coincident', { p: pts[0], p2: pts[1] });

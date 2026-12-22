@@ -50,12 +50,20 @@ export class ToolManager extends Emitter {
     this.activeId = id;
     this.app.status.hint('');
     this.active.activate(opts);
+    // (A decal needs a picture first, so it can't simply start again.)
+    if (id !== 'select' && id !== 'decal') this.last = id;
+    this.changedAt = performance.now();
     this.emit('change', id);
     this.app.refreshHighlights();
   }
 
   cancel() {
     this.activate('select');
+  }
+
+  // The last tool again, on what is selected now.
+  repeat() {
+    if (this.last) this.activate(this.last, { force: true });
   }
 
   get isSelect() {

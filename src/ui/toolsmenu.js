@@ -151,7 +151,7 @@ export class ToolsMenu {
     }
     const cmds = appCommands(this.app).map((c) => ({ ...c, group: 'Command' }));
     // Search in the chosen language, and in English too.
-    return [...tools, ...cmds].map((e) => ({ ...e, label: t(e.label), desc: t(e.desc || ''), keywords: [e.keywords || '', t(e.keywords || ''), e.label].join(' ') }));
+    return [...tools, ...cmds].map((e) => ({ ...e, label: t(e.label), english: e.label, desc: t(e.desc || ''), keywords: [e.keywords || '', t(e.keywords || '')].join(' ') }));
   }
 
   filter() {

@@ -36,7 +36,8 @@ import { buildKeymap, comboOf } from './core/keymap.js';
 import { UNITS, formatLength, formatArea, formatVolume, formatAngle, niceStep, setVariables } from './core/units.js';
 import { variableValues } from './core/variables.js';
 import { planeFrame, to3D, to2D, samePlane } from './core/plane.js';
-import { keyPoints, closestOnEntity, dist, intersect, sampleEntity } from './core/geom2d.js';
+import { keyPoints, closestOnEntity, closestOnSegment, dist, intersect, sampleEntity } from './core/geom2d.js';
+import { TOOLS } from './tools/registry.js';
 import { AI_TOOLS, INSTRUCTIONS, runAiTool } from './ai/tools.js';
 import { AiChat } from './ui/aichat.js';
 
@@ -76,6 +77,7 @@ export class App {
     this.ready = false;
     this.meshCache = new Map();
     this.regionCache = new Map();
+    this.sketchKeys = new WeakMap();
     this.pendingMeshes = new Set();
     this.section = { enabled: false };
     this.previewHidden = [];
@@ -104,7 +106,10 @@ export class App {
     this.context = new ContextBar(document.getElementById('context-bar'), this);
     this.home = new Home(document.getElementById('home'), this);
     this.constraints = new ConstraintLayer(this);
-    this.tools.on('change', () => this.constraints.update());
+    this.tools.on('change', () => {
+      this.constraints.update();
+      this.context.render(); // hidden while a tool is in use
+    });
     this.navHelp = new NavHelp(this);
     this.tutorial = new Tutorial(this);
     this.print = new PrintDialog(this);
@@ -122,6 +127,7 @@ export class App {
     this.selection.on('change', () => this.onSelectionChange());
     this.selection.on('hover', () => this.refreshHighlights());
     this.kernel.on('busy', (b) => this.onKernelBusy(b));
+    this.kernel.on('crash', () => this.onKernelCrash());
     this.setupChrome();
     this.setupKeys();
     this.setupDrop();
@@ -162,6 +168,19 @@ export class App {
 
   get units() {
     return this.doc.state.units || 'mm';
+  }
+
+  // Shapes can't be made or saved without the geometry engine: start again
+  // from the autosaved copy.
+  async onKernelCrash() {
+    if (this.crashed) return;
+    this.crashed = true;
+    await modal({
+      title: 'The geometry engine stopped working',
+      body: h('div', { text: 'ShaperBuild has to start again. Your work is restored from the copy it keeps every minute.' }),
+      buttons: [{ label: 'Start again', value: true, primary: true }],
+    });
+    location.reload();
   }
 
   // The language applies when the window starts (see restartWindow).
@@ -255,8 +274,11 @@ export class App {
   }
 
   // Region data for a sketch: { key, regions, curves } (computed by the kernel).
+  // Sketches never change in place, so each one's key is made once.
   sketchKey(sk) {
-    return JSON.stringify([sk.plane, sk.entities.filter((e) => !e.construction)]);
+    let key = this.sketchKeys.get(sk);
+    if (!key) this.sketchKeys.set(sk, (key = JSON.stringify([sk.plane, sk.entities.filter((e) => !e.construction)])));
+    return key;
   }
 
   regionDataFor(sk) {
@@ -268,7 +290,9 @@ export class App {
   requestRegions(sk) {
     const key = this.sketchKey(sk);
     const c = this.regionCache.get(sk.id);
-    if (c && (c.key === key || c.pendingKey === key)) return c.promise;
+    // Ready, or already asked for. (While other regions are on their way, the
+    // ones at hand are about to be replaced: a quick undo asks again.)
+    if (c && (c.pendingKey || c.key) === key) return c.promise;
     const entry = c || { key: null, data: null };
     entry.pendingKey = key;
     entry.promise = this.kernel
@@ -284,7 +308,7 @@ export class App {
         this.tools.active?.onSelectionChange?.();
       })
       .catch((err) => {
-        entry.pendingKey = null;
+        if (entry.pendingKey === key) entry.pendingKey = null;
         console.warn('regions', err);
       });
     this.regionCache.set(sk.id, entry);
@@ -427,6 +451,7 @@ export class App {
     for (const [id, view] of this.vp.axisViews) view.setHighlight(axisH.get(id) || null);
     for (const [id, view] of this.vp.imageViews) view.setHighlight(imageH.get(id) || null);
     this.constraints?.update();
+    this.markCovered();
     this.vp.requestRender();
   }
 
@@ -680,32 +705,36 @@ export class App {
     const sketches = this.doc.sketches.filter((s) => s.visible !== false && (s.id === sketchId || samePlane(s.plane, plane)));
     const ents = [];
     for (const sk of sketches) {
-      const sf = planeFrame(sk.plane);
+      // The sketch being drawn in: its points as they are, without rounding.
+      const sf = sk.id === sketchId ? f : planeFrame(sk.plane);
       for (const en of sk.entities) {
         ents.push({ en, sf });
         for (const kp of keyPoints(en)) {
-          const q = sk.id === sketchId || sf === f ? kp.p : to2D(f, to3D(sf, kp.p));
+          const q = sf === f ? kp.p : to2D(f, to3D(sf, kp.p));
           cands.push({ p: q, kind: kp.kind });
         }
       }
     }
-    for (const q of extra) cands.push({ p: q, kind: 'end' });
+    for (const q of extra) cands.push(Array.isArray(q) ? { p: q, kind: 'end' } : q);
     // Where two lines meet or cross.
     if (use.intersection) {
-      const lines = ents.filter(({ en }) => en.type === 'line').slice(0, 300);
-      const pt = ({ en, sf }, q) => (sf === f ? q : to2D(f, to3D(sf, q)));
-      for (let i = 0; i < lines.length; i++) {
-        const a0 = pt(lines[i], lines[i].en.a);
-        const a1 = pt(lines[i], lines[i].en.b);
-        for (let j = i + 1; j < lines.length; j++) {
-          for (const x of intersect({ type: 'line', a: a0, b: a1 }, { type: 'line', a: pt(lines[j], lines[j].en.a), b: pt(lines[j], lines[j].en.b) })) cands.push({ p: x, kind: 'intersection' });
-        }
+      // Only lines that pass near the pointer on screen can cross there.
+      const lines = [];
+      for (const { en, sf } of ents) {
+        if (en.type !== 'line') continue;
+        const a = to3D(sf, en.a);
+        const b = to3D(sf, en.b);
+        const sa = vp.worldToScreen(a);
+        const sb = vp.worldToScreen(b);
+        if (sa && sb && closestOnSegment([e.x, e.y], sa, sb).d > 16) continue;
+        lines.push(sf === f ? en : { type: 'line', a: to2D(f, a), b: to2D(f, b) });
       }
+      for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) for (const x of intersect(lines[i], lines[j])) cands.push({ p: x, kind: 'intersection' });
     }
     // Body vertices that lie on the plane.
     for (const view of vp.bodyViews.values()) {
       if (!use.vertex) break;
-      if (!view.group.visible || view.data.kind !== 'solid') continue;
+      if (!view.shown || view.data.kind !== 'solid') continue;
       const v = view.data.vertices;
       for (let i = 0; i < v.length; i += 3) {
         const P = [v[i], v[i + 1], v[i + 2]];
@@ -813,17 +842,46 @@ export class App {
       const v = this.vp.bodyViews.get(id);
       if (v && v.group.visible) {
         v.group.visible = false;
+        v.covered = true;
         this.previewHidden.push(v);
       }
     }
+    this.markCovered();
     this.vp.requestRender();
   }
 
   clearResultPreview() {
     this.vp.overlay.clear('tool-prev-');
-    for (const v of this.previewHidden) v.group.visible = v.body.visible !== false;
+    for (const v of this.previewHidden) {
+      v.group.visible = v.body.visible !== false;
+      v.covered = false;
+    }
     this.previewHidden = [];
+    this.vp.overlay.clear('covered-');
     this.vp.requestRender();
+  }
+
+  // A body behind a preview can't show its own highlights: draw its marked
+  // edges, and the face under the pointer, over the preview.
+  markCovered() {
+    const ov = this.vp.overlay;
+    ov.clear('covered-');
+    if (!this.previewHidden.length) return;
+    const hover = this.selection.hover;
+    const byColor = new Map();
+    for (const v of this.previewHidden) {
+      for (const [index, color] of v.highlight?.edges || []) {
+        const pts = this.curvePoints({ kind: 'edge', bodyId: v.body.id, index });
+        if (pts) byColor.set(color, [...(byColor.get(color) || []), pts]);
+      }
+      if (hover?.kind !== 'face' || hover.bodyId !== v.body.id) continue;
+      const { indices, faceRanges } = v.data;
+      const tris = [];
+      for (let k = 0; k < (faceRanges?.length || 0); k += 3) if (faceRanges[k + 2] === hover.index) tris.push(...indices.subarray(faceRanges[k], faceRanges[k] + faceRanges[k + 1]));
+      if (tris.length) ov.fill('covered-face', v.data.positions, tris, { color: this.vp.theme.hover, opacity: 0.35 });
+    }
+    let i = 0;
+    for (const [color, lines] of byColor) ov.lines(`covered-edges-${i++}`, lines, { color, width: 3, depthTest: false });
   }
 
   // Show sketch entities without committing (while dragging).
@@ -862,7 +920,7 @@ export class App {
   // ---- section view ---------------------------------------------------------
 
   setSection(state) {
-    this.section = { ...this.section, ...state };
+    this.section = { ...this.section, face: null, ...state };
     if (!this.section.enabled) this.vp.setSection(null);
     else this.vp.setSection(this.section.origin, this.section.normal);
     document.querySelector('[data-vc="section"]')?.classList.toggle('on', !!this.section.enabled);
@@ -909,7 +967,8 @@ export class App {
   scheduleGC() {
     clearTimeout(this.gcTimer);
     this.gcTimer = setTimeout(() => {
-      if (!this.tools.isSelect) return this.scheduleGC();
+      // A shape still being made isn't in the document yet.
+      if (!this.tools.isSelect || this.kernel.busy) return this.scheduleGC();
       const keep = new Set(this.doc.referencedShapes());
       for (const id of this.tools.active?.heldShapes() || []) keep.add(id);
       for (const id of this.history.heldShapes()) keep.add(id);
@@ -976,6 +1035,8 @@ export class App {
     const list = sel.list;
     const bodies = [...new Set(list.map((it) => it.bodyId).filter(Boolean))];
     const ne = e.native;
+    const last = this.visual ? null : TOOLS[this.tools.last];
+    if (last) items.push({ label: t('Repeat: {tool}', { tool: t(last.label) }), icon: last.icon, kbd: 'Enter', action: () => this.tools.repeat() });
     // Faces hidden behind the one under the pointer can be picked too.
     if (this.vp.hitsUnder(e.x, e.y).length > 1) items.push({ label: 'Select through…', icon: 'select', kbd: this.keyFor('select-through'), action: () => this.selectThrough({ x: e.x, y: e.y }) });
     if (list.length) {
@@ -995,6 +1056,7 @@ export class App {
       items.push({ label: this.isolated ? 'Show all (end isolate)' : 'Isolate', icon: 'isolate', kbd: this.keyFor('toggle-isolate'), action: () => this.toggleIsolate() });
       items.push({ label: 'Delete', icon: 'trash', kbd: 'Del', danger: true, action: () => this.cmd.deleteSelection() });
     } else {
+      if (items.length) items.push('-');
       // Empty space: the view, and quick ways to start drawing here.
       const draw = (id, label) => ({ label, icon: id, kbd: this.keyFor(`tool:${id}`), action: () => this.tools.activate(id, { force: true }) });
       items.push({ label: 'Zoom to fit', icon: 'fit', kbd: 'Z', action: () => this.vp.fit() });
@@ -1468,6 +1530,15 @@ export class App {
         else this.vp.stepOrbit((-ax * Math.PI) / 12, (ay * Math.PI) / 12);
         return;
       }
+      if (k === 'Enter') {
+        // Not the Enter that just finished a tool, or one meant for a button.
+        const free = e.target === document.body || e.target === this.vp.canvas;
+        if (free && !e.repeat && this.tools.isSelect && !this.visual && performance.now() - this.tools.changedAt > 400) {
+          e.preventDefault();
+          this.tools.repeat();
+        }
+        return;
+      }
       if (k === '+' || k === '=') return this.vp.stepZoom(1 / 1.25);
       if (k === '-' || k === '_') return this.vp.stepZoom(1.25);
       if (k === 'Delete' || k === 'Backspace') {
@@ -1642,10 +1713,15 @@ export class App {
       e.preventDefault();
       end();
       if (inside) return;
-      const files = [...(e.dataTransfer?.files || [])];
-      for (const f of files) {
-        const data = new Uint8Array(await f.arrayBuffer());
-        await this.files.openData(f.name, data, f.path || null);
+      // Paths first: the drop's files can't be asked about later on.
+      const files = [...(e.dataTransfer?.files || [])].map((file) => ({ file, path: window.native?.pathOf?.(file) || null }));
+      for (const { file, path } of files) {
+        try {
+          const data = new Uint8Array(await file.arrayBuffer());
+          await this.files.openData(file.name, data, path);
+        } catch (err) {
+          toast(t('Could not open {name}: {error}', { name: file.name, error: t(err.message) }), { type: 'error', ms: 6000 });
+        }
       }
     });
   }

@@ -112,6 +112,10 @@ export class PrimitiveTool extends Tool {
   async onPointerDown(e) {
     const pl = this.placementAt(e);
     if (!pl) return;
+    // The second click of a double-click would put the same shape there twice.
+    const last = this.lastClick;
+    this.lastClick = { x: e.x, y: e.y, at: performance.now() };
+    if (last && this.lastClick.at - last.at < 400 && Math.hypot(e.x - last.x, e.y - last.y) < 6) return;
     try {
       const res = await this.app.kernel.call('primitive', { type: this.shape, params: this.params, matrix: this.matrixFor(pl).elements });
       this.app.cmd.applyResult(SHAPES[this.shape].label, res);

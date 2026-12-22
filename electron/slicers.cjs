@@ -75,6 +75,7 @@ function findSlicers() {
 }
 
 function listSlicers() {
+  cache = null; // one may have been installed since last time
   return findSlicers().map(({ id, name }) => ({ id, name }));
 }
 

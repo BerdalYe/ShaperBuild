@@ -95,14 +95,21 @@ export function nameProblem(name) {
   if (name.length > 100) return 'Names can be at most 100 characters';
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return 'Use English letters, digits and _ (not first)';
   if (name.startsWith('__')) return 'Names cannot start with two underscores';
-  if (RESERVED.has(name)) return 'That name is a unit or function';
+  // (Units are read in any case: "M" is a metre.)
+  if (RESERVED.has(name) || isUnit(name)) return 'That name is a unit or function';
   return null;
 }
 
-// Names of variables an expression uses.
+// Names of variables an expression uses (none if it can't be read).
 export function referencedNames(text) {
   const out = new Set();
-  for (const t of tokenize(prepare(String(text ?? '')))) if (t.t === 'id' && !FN[t.v] && !isUnit(t.v) && t.v !== 'pi') out.add(t.v);
+  let tokens = [];
+  try {
+    tokens = tokenize(prepare(String(text ?? '')));
+  } catch (err) {
+    if (!(err instanceof ExprError)) throw err;
+  }
+  for (const t of tokens) if (t.t === 'id' && !FN[t.v] && !isUnit(t.v) && t.v !== 'pi') out.add(t.v);
   return [...out];
 }
 

@@ -6,6 +6,7 @@ import { showMenu } from './overlays.js';
 import { formatLength, parseLength } from '../core/units.js';
 import { dist } from '../core/geom2d.js';
 import { t, tn } from '../core/i18n.js';
+import { cornersIn } from '../tools/corner.js';
 
 export class ContextBar {
   constructor(el, app) {
@@ -26,7 +27,10 @@ export class ContextBar {
       const planar = list.every((it) => it.kind === 'region' || app.faceInfo(it.bodyId, it.index)?.type === 'plane');
       if (planar) out.push(tool('extrude', 'Extrude'), tool('revolve', 'Revolve'));
       if (list.filter((it) => it.kind === 'region' || it.kind === 'face').length >= 2 && planar) out.push(tool('loft', 'Loft'));
-      if (kinds.has('face') && !kinds.has('region')) out.push(tool('shell', 'Shell'));
+      if (kinds.has('face') && !kinds.has('region')) {
+        if (planar && list.length === 1) out.push(tool('hole', 'Hole'));
+        out.push(tool('shell', 'Shell'));
+      }
       if (kinds.has('region')) out.push(tool('sweep', 'Sweep'));
       if (only('region')) out.push(tool('move', 'Move'), { label: 'Duplicate', icon: 'duplicate', action: () => app.cmd.duplicate() });
     }
@@ -56,11 +60,18 @@ export class ContextBar {
     }
     if (only('curve', 'spoint', 'sketch')) {
       if (kinds.has('curve')) out.push({ label: 'Construction', icon: 'construction', action: () => app.tools.activate('construction') });
+      if (this.hasCorner(list)) out.push(tool('corner', 'Round corner'));
       if (kinds.has('curve')) out.push(tool('offset', 'Offset'));
       out.push(tool('move', 'Move'));
       if (!kinds.has('spoint')) out.push({ label: 'Duplicate', icon: 'duplicate', action: () => app.cmd.duplicate() });
     }
     return out;
+  }
+
+  // Is there a corner to round: a selected point where two lines meet, two
+  // selected lines that meet, or a whole sketch with corners?
+  hasCorner(list) {
+    return list.length <= 8 && cornersIn(this.app.doc, list).length > 0;
   }
 
   render() {

@@ -1,6 +1,7 @@
 // Measure and section view.
 import { Tool } from './base.js';
-import { formatLength, formatArea, formatVolume, formatAngle } from '../core/units.js';
+import { formatLength, formatArea, formatVolume, formatAngle, niceStep } from '../core/units.js';
+import { axisParam, planeFrame, to3D } from '../core/plane.js';
 import { itemKey } from '../core/selection.js';
 import { toast } from '../ui/overlays.js';
 import { t, language } from '../core/i18n.js';
@@ -12,7 +13,7 @@ export class MeasureTool extends Tool {
   }
 
   activate() {
-    this.items = this.app.selection.list.filter((it) => ['vertex', 'edge', 'face', 'body'].includes(it.kind)).slice(0, 2);
+    this.items = this.app.selection.list.filter((it) => ['vertex', 'edge', 'curve', 'face', 'body'].includes(it.kind)).slice(0, 2);
     this.result = null;
     this.setHint('Click one item for its size, or two items for the distance and angle between them');
     this.measure();
@@ -53,7 +54,12 @@ export class MeasureTool extends Tool {
   kernelItem(it) {
     const app = this.app;
     if (it.kind === 'vertex' || it.kind === 'spoint') return { kind: 'point', point: it.point };
-    if (it.kind === 'curve') return { kind: 'unknown' };
+    if (it.kind === 'curve') {
+      const sk = app.doc.sketch(it.sketchId);
+      const entity = sk?.entities.find((x) => x.id === it.entityId);
+      if (entity?.type === 'point') return { kind: 'point', point: to3D(planeFrame(sk.plane), entity.p) };
+      return entity ? { kind: 'curve', plane: sk.plane, entity } : { kind: 'unknown' };
+    }
     const body = app.doc.body(it.bodyId);
     if (!body) return { kind: 'unknown' };
     return { kind: it.kind, id: body.shapeId, index: it.index };
@@ -66,6 +72,9 @@ export class MeasureTool extends Tool {
     const u = app.units;
     const rows = [];
     this.pair = null;
+    // Points have nothing to light up: mark them.
+    const points = this.items.filter((it) => it.point && (it.kind === 'vertex' || it.kind === 'spoint')).map((it) => it.point);
+    if (points.length) ov.dots('tool-points', points, { color: app.vp.theme.select, size: 9 });
     const ticket = (this.ticket = (this.ticket || 0) + 1);
     if (this.items.length) {
       try {
@@ -132,7 +141,7 @@ function describe(r, u) {
       if (r.radius) out.push({ label: 'Radius', value: formatLength(r.radius, u) });
       break;
     case 'edge':
-      out.push({ label: `${t('Edge')} (${t(r.type)})`, value: formatLength(r.length, u), strong: true });
+      out.push({ label: r.curve ? t({ line: 'Line', circle: 'Circle', arc: 'Arc', ellipse: 'Ellipse', spline: 'Spline' }[r.curve] || 'Edge') : `${t('Edge')} (${t(r.type)})`, value: formatLength(r.length, u), strong: true });
       if (r.radius) out.push({ label: 'Radius / diameter', value: `${formatLength(r.radius, u)} / ${formatLength(r.radius * 2, u)}` });
       break;
     case 'point':
@@ -145,12 +154,12 @@ function describe(r, u) {
 
 export class SectionTool extends Tool {
   get pickKinds() {
-    return ['face'];
+    return ['handle', 'face'];
   }
 
   activate() {
     const s = this.app.section;
-    this.state = { axis: s.axis || 'z', offset: s.offset ?? null, flip: !!s.flip, face: null };
+    this.state = { axis: s.axis || 'z', offset: s.offset ?? null, flip: !!s.flip, face: (s.enabled && s.face) || null };
     if (this.state.offset === null) {
       const box = this.app.vp.contentBox();
       this.state.offset = box.isEmpty() ? 0 : (box.min.z + box.max.z) / 2;
@@ -158,7 +167,12 @@ export class SectionTool extends Tool {
     }
     this.apply();
     this.render();
-    this.setHint('Choose a plane and move it with the offset · click a flat face to cut along it');
+    this.setHint('Choose a plane and drag the arrow to move it · click a flat face to cut along it');
+  }
+
+  deactivate() {
+    this.app.vp.overlay.clear('tool');
+    this.app.vp.canvas.style.cursor = '';
   }
 
   render() {
@@ -203,28 +217,66 @@ export class SectionTool extends Tool {
     });
   }
 
+  // The plane at offset 0 and the way a larger offset moves it.
+  base() {
+    const st = this.state;
+    if (st.face) return { origin: st.face.center, normal: st.face.normal };
+    return { origin: [0, 0, 0], normal: { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }[st.axis] };
+  }
+
   apply() {
     const st = this.state;
-    let normal;
-    let origin;
-    if (st.face) {
-      normal = st.face.normal;
-      origin = st.face.center.map((c, i) => c + normal[i] * st.offset);
-    } else {
-      normal = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }[st.axis];
-      origin = normal.map((n) => n * st.offset);
+    const { origin: o, normal: n } = this.base();
+    const origin = o.map((c, i) => c + n[i] * (st.offset || 0));
+    this.app.setSection({ enabled: true, axis: st.axis, offset: st.offset, flip: st.flip, face: st.face, origin, normal: st.flip ? n.map((v) => -v) : n });
+    // The arrow stands in the middle of the cut.
+    const box = this.app.vp.contentBox();
+    let at = origin;
+    if (!box.isEmpty() && !st.face) {
+      const c = [(box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2, (box.min.z + box.max.z) / 2];
+      const off = c.reduce((s, v, i) => s + (v - origin[i]) * n[i], 0);
+      at = c.map((v, i) => v - n[i] * off);
     }
-    if (st.flip) normal = normal.map((n) => -n);
-    this.app.setSection({ enabled: true, axis: st.axis, offset: st.offset, flip: st.flip, origin, normal });
+    this.arrowAt = at;
+    this.app.vp.overlay.arrow('tool-section', at, n, { color: this.app.vp.theme.select, length: 64 });
   }
 
   onPointerMove(e) {
-    this.app.selection.setHover(e.pick(this.pickKinds));
+    if (this.grab) {
+      const k = axisParam(e.ray, this.grab.origin, this.grab.normal);
+      if (k === null) return;
+      let d = k - this.grab.start;
+      if (this.app.settings.snap && !e.alt) {
+        const step = niceStep(this.app.vp.rig.pixelSize(null, this.app.vp.height) * 6);
+        d = Math.round(d / step) * step;
+      }
+      if (d === this.state.offset) return;
+      this.state.offset = d;
+      this.app.panel.setValue('offset', d);
+      this.apply();
+      return;
+    }
+    const hit = e.pick(this.pickKinds);
+    this.app.selection.setHover(hit?.kind === 'face' ? hit : null);
+    this.app.vp.canvas.style.cursor = hit?.kind === 'handle' ? 'grab' : '';
+  }
+
+  onPointerUp() {
+    if (!this.grab) return;
+    this.grab = null;
+    this.app.vp.canvas.style.cursor = '';
   }
 
   onPointerDown(e) {
     const hit = e.pick(this.pickKinds);
     if (!hit) return;
+    if (hit.kind === 'handle') {
+      const { normal } = this.base();
+      const k = axisParam(e.ray, this.arrowAt, normal);
+      this.grab = { origin: this.arrowAt, normal, start: (k ?? 0) - (this.state.offset || 0) };
+      this.app.vp.canvas.style.cursor = 'grabbing';
+      return;
+    }
     const info = this.app.faceInfo(hit.bodyId, hit.index);
     if (info?.type !== 'plane') return toast('Pick a flat face', { type: 'error' });
     this.state.face = { center: info.center, normal: info.normal.map((n) => -n) };

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { solveSketch, coincidentGroups, measure, pruneConstraints } from '../../src/core/solver.js';
+import { solveSketch, coincidentGroups, definedEntities, measure, pruneConstraints } from '../../src/core/solver.js';
 
 const near = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) < tol, `${a} != ${b}`);
 const len = (l) => Math.hypot(l.b[0] - l.a[0], l.b[1] - l.a[1]);
@@ -166,4 +166,27 @@ test('solving a 60-line sketch stays fast', () => {
   const ms = performance.now() - t0;
   assert.ok(r.ok);
   assert.ok(ms < 1500, `took ${ms} ms`);
+});
+
+test('shapes that have nothing to do with each other do not slow each other down', () => {
+  // 150 loose rectangles, each held by its own constraints.
+  const ents = [];
+  const cons = [];
+  for (let i = 0; i < 150; i++) {
+    for (const e of rect()) ents.push({ ...e, id: `${i}${e.id}`, a: [e.a[0] + i * 20, e.a[1]], b: [e.b[0] + i * 20, e.b[1]] });
+    for (const c of rectConstraints) cons.push({ ...c, id: `${i}${c.id}`, e: `${i}${c.e}` });
+  }
+  const t0 = performance.now();
+  const r = solveSketch(ents, cons, { drags: [{ ref: { e: '7l1', p: 'b' }, to: [155, -3] }] });
+  const ms = performance.now() - t0;
+  assert.ok(r.ok);
+  assert.ok(ms < 1000, `took ${ms} ms`);
+  const by = new Map(r.entities.map((e) => [e.id, e]));
+  near(by.get('7l1').b[0], 155, 1e-2);
+  near(by.get('7l2').a[1], -3, 1e-2);
+  // The others are not touched at all.
+  for (const e of ents) if (!e.id.startsWith('7l')) assert.deepEqual([by.get(e.id).a, by.get(e.id).b], [e.a, e.b]);
+  // Each one can be moved about, so nothing is fully defined.
+  assert.equal(definedEntities(ents, cons).size, 0);
+  assert.equal(definedEntities(ents, [...cons, ...['l1', 'l2'].map((e, i) => ({ id: `n${i}`, type: 'length', e: `3${e}`, value: i ? 5 : 10 })), { id: 'f', type: 'fix', p: { e: '3l1', p: 'a' }, value: [60, 0] }]).size, 4);
 });
