@@ -156,13 +156,13 @@ jobs:
           profile: pixel_6
           ram-size: 4096M
           disable-animations: true
-          script: node tests/android/app.mjs dist/*-test.apk
-      - name: Pictures from the virtual phone
+          script: STARTS=12 node tests/android/app.mjs dist/*-test.apk
+      - name: Pictures and log from the virtual phone
         if: always()
         uses: actions/upload-artifact@v5
         with:
           name: android-screenshots
-          path: test-output/android-*.png
+          path: test-output/android-*
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v5
         with:

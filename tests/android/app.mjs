@@ -2,6 +2,7 @@
 // models, keeps a design, saves a file to Downloads, opens it from there, and
 // the back button works. Needs a build with --debug (npm run android -- --debug).
 //   node tests/android/app.mjs dist/ShaperBuild-2.0.0-test.apk
+// STARTS: how many times it is started like the first time (5).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -42,6 +43,7 @@ let ws;
 let calls = 0;
 const waiting = new Map();
 async function connect() {
+  if (ws) ws.onclose = null;
   ws?.close();
   const pid = shell(`pidof ${APP}`).trim();
   adb('forward', `tcp:${PORT}`, `localabstract:webview_devtools_remote_${pid}`);
@@ -53,10 +55,19 @@ async function connect() {
     waiting.get(m.id)?.(m);
     waiting.delete(m.id);
   };
+  // The page was closed or started again: its answers won't come.
+  ws.onclose = () => {
+    for (const answer of waiting.values()) answer({ error: { message: 'the page is gone' } });
+    waiting.clear();
+  };
 }
 async function page(fn, ...args) {
+  if (ws.readyState !== WebSocket.OPEN) await connect();
   const id = ++calls;
-  const answer = new Promise((r) => waiting.set(id, r));
+  const answer = new Promise((r) => {
+    waiting.set(id, r);
+    setTimeout(() => r({ error: { message: 'no answer from the page' } }), 60000).unref();
+  });
   ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: `(${fn})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true } }));
   const { result, error } = await answer;
   if (error || result.exceptionDetails) throw new Error(error?.message || result.exceptionDetails.exception?.description || 'failed in the page');
@@ -73,17 +84,23 @@ try {
   step('it installs and starts');
   adb('install', '-r', path.resolve(process.argv[2]));
   adb('logcat', '-c');
-  shell(`am start -n ${APP}/.MainActivity`);
-  await until('the app', () => shell(`pidof ${APP}`).trim());
-  await connect();
-  await until('the first screen', () => page(() => !!document.querySelector('.modal, .welcome') || !!window.__shaper?.ready), 120);
-  await sleep(1500);
+  const starts = Number(process.env.STARTS || 5);
+  for (let i = 1; i <= starts; i++) {
+    shell(`pm clear ${APP}`);
+    const began = Date.now();
+    shell(`am start -n ${APP}/.MainActivity`);
+    await until('the app', () => shell(`pidof ${APP}`).trim());
+    await connect();
+    await until('the first screen', () => page(() => !!document.querySelector('.modal, .welcome')), 120);
+    await sleep(1500);
+    console.log(`  start ${i}: ${((Date.now() - began) / 1000 - 1.5).toFixed(1)} s, the page stopped ${log().split('the page stopped').length - 1} times so far`);
+  }
   shot('first');
   await page(() => {
     localStorage.setItem('shaperbuild.settings.v1', JSON.stringify({ language: 'en' }));
     localStorage.setItem('shaperbuild.tutorialSeen.v1', '1');
-    location.reload();
-  }).catch(() => {});
+    setTimeout(() => location.reload(), 100); // (after this has been answered)
+  });
   await sleep(1000);
   await connect();
   await until('ShaperBuild', () => page(() => !!window.__shaper?.ready), 90);
@@ -152,5 +169,6 @@ try {
   console.error('\nAndroid FAILED:', err);
   console.error(log().split('\n').slice(-60).join('\n'));
   shot('failed');
+  fs.writeFileSync(path.join(OUT, 'android-log.txt'), adb('logcat', '-d', '-b', 'all'));
   process.exit(1);
 }
