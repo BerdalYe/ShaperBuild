@@ -137,8 +137,8 @@ try {
   step('it can be turned on its side');
   await page(() => window.__shaper.home.hide());
   shell('settings put system accelerometer_rotation 0; settings put system user_rotation 1');
-  await until('the wide layout', () => page(() => innerWidth > innerHeight));
-  await sleep(1000);
+  await until('the wide layout', () => page(() => innerWidth > innerHeight && document.querySelector('.vp-canvas, canvas').getBoundingClientRect().width > innerHeight));
+  await sleep(4000);
   shot('side');
   shell('settings put system user_rotation 0');
 

@@ -55,6 +55,17 @@ body.touch .sb-more {
   min-width: 36px;
 }
 
+/* Where scroll bars take up room (Android with a mouse), only thin ones, and
+   none under rows. */
+body.touch ::-webkit-scrollbar {
+  width: 5px;
+  height: 0;
+}
+
+body.touch ::-webkit-scrollbar-thumb {
+  border: 0;
+}
+
 body.touch .modal .seg button,
 body.touch .modal select {
   min-height: 38px;

@@ -104,6 +104,7 @@ try {
   };
   const stl = await saved((a) => void a.files.exportDialog('stl'), 'part.stl');
   assert.ok(stl.length === 84 + 50 * stl.readUInt32LE(80), 'a whole STL file');
+  assert.equal(await page.locator('.toast', { hasText: /Exported|Saved/ }).count(), 1, 'one message about it');
   await pick((a) => void a.files.importDialog(), path.join(OUT, 'web-part.stl'));
   await page.waitForFunction(() => window.__shaper.doc.bodies.length === 2);
   const pdf = await page.evaluate(async () => {

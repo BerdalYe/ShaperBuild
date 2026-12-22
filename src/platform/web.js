@@ -240,8 +240,7 @@ export async function webNative() {
     native.updateCheck = async () => {
       const r = await fetch(`https://api.github.com/repos/${RELEASES}`);
       if (!r.ok) throw new Error(`The server said ${r.status}`);
-      const version = String((await r.json()).tag_name || '').replace(/^v/, '');
-      const s = { status: newer(version, config.version) ? 'available' : 'latest', version, current: config.version };
+      const s = fromRelease(await r.json(), config.version);
       updates?.(s);
       return s;
     };
@@ -294,6 +293,14 @@ async function until(test, ms = 60000) {
   for (const end = Date.now() + ms; !test() && Date.now() < end; ) await sleep(200);
 }
 
+// What GitHub says about the newest release, as an update state. One without
+// an Android app in it is not an update.
+export function fromRelease(release, current) {
+  const version = String(release.tag_name || '').replace(/^v/, '');
+  const app = (release.assets || []).some((a) => a.name.endsWith('.apk'));
+  return { status: app && newer(version, current) ? 'available' : 'latest', version: app ? version : current, current };
+}
+
 // "2.1.0" is newer than "2.0.3".
 export function newer(a, b) {
   const nums = (v) => String(v || '').split('.').map((x) => parseInt(x, 10) || 0);
@@ -334,18 +341,26 @@ function canShareFiles() {
   }
 }
 
+let said = null;
 async function deliver(name, bytes) {
+  const say = (text, opts) => {
+    if (extOf(name) === 'mtl') return; // the colours of an OBJ, which says it
+    said?.remove(); // several files in a row: one message
+    toast(text, { type: 'ok', ...opts });
+    said = document.getElementById('toasts')?.lastElementChild;
+  };
   if (android) {
     const id = await toAndroid(name, bytes);
     const where = android.saveToDownloads(id);
     if (!where) throw new Error('The file could not be written');
-    toast(t('Saved in {folder}', { folder: where }), { type: 'ok', ms: 7000, action: { label: 'Share', run: () => android.share(id) } });
+    say(t('Saved in {folder}', { folder: where }), { ms: 7000, action: { label: 'Share', run: () => android.share(id) } });
     return;
   }
   // On an iPhone or iPad the share sheet has "Save to Files".
   if (isIOS() && canShareFiles()) {
     try {
       await navigator.share({ files: [asFile(name, bytes)] });
+      say(t('Exported {name}', { name }));
       return;
     } catch (err) {
       if (err.name === 'AbortError') return;
@@ -354,6 +369,7 @@ async function deliver(name, bytes) {
   const url = URL.createObjectURL(asFile(name, bytes));
   h('a', { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
+  say(t('Exported {name}', { name }));
 }
 
 // Hand a file to the Android app piece by piece (its functions take text).

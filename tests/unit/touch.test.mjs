@@ -6,7 +6,7 @@ import { setLanguage, setTouchWords, t } from '../../src/core/i18n.js';
 import { TOUCH_TEXT } from '../../src/i18n/touch.js';
 import { NB as nb } from '../../src/i18n/nb.js';
 import { jpegPDF } from '../../src/core/pdf.js';
-import { newer } from '../../src/platform/web.js';
+import { fromRelease, newer } from '../../src/platform/web.js';
 
 const read = (f) => fs.readFileSync(new URL(`../../src/${f}`, import.meta.url), 'utf8');
 
@@ -62,6 +62,14 @@ test('a drawing becomes a PDF page of the right size', () => {
   const places = [...text.slice(table).matchAll(/^(\d{10}) 00000 n/gm)].map((m) => Number(m[1]));
   assert.equal(places.length, 5);
   places.forEach((at, i) => assert.ok(text.slice(at).startsWith(`${i + 1} 0 obj`), `object ${i + 1}`));
+});
+
+test('an update is only offered when the release has the Android app', () => {
+  const release = (...names) => ({ tag_name: 'v2.1.0', assets: names.map((name) => ({ name })) });
+  assert.equal(fromRelease(release('ShaperBuild-2.1.0.apk', 'latest.yml'), '2.0.99').status, 'available');
+  assert.equal(fromRelease(release('ShaperBuild-2.1.0.apk'), '2.1.0').status, 'latest');
+  assert.equal(fromRelease(release('ShaperBuild-Setup-2.1.0.exe'), '2.0.99').status, 'latest');
+  assert.equal(fromRelease({}, '2.0.99').status, 'latest');
 });
 
 test('which version is newer', () => {

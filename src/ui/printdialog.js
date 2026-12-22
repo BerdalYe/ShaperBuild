@@ -406,10 +406,10 @@ export class PrintDialog {
           const one = buildPrintFile([p], { format: o.format, place: o.place, bed: this.bed, binary: app.settings.stlBinary !== false, name: p.name });
           await native.writeFile(`${dir}${sep}${stem} - ${p.name.replace(/[\\/:*?"<>|]+/g, '_')}.${o.format}`, one);
         }
-        toast(t('Saved {n} {format} files', { n: parts.length, format: o.format.toUpperCase() }), { type: 'ok' });
+        if (!native.web) toast(t('Saved {n} {format} files', { n: parts.length, format: o.format.toUpperCase() }), { type: 'ok' });
       } else {
         await native.writeFile(target, this.fileBytes(parts));
-        toast(t('Saved {name} — open it in your slicer to print', { name: app.files.basename(target) }), { type: 'ok', ms: 3500 });
+        if (!native.web) toast(t('Saved {name} — open it in your slicer to print', { name: app.files.basename(target) }), { type: 'ok', ms: 3500 });
       }
       this.lastSaved = target;
       this.close?.('saved');

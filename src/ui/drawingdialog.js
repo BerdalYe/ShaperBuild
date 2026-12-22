@@ -319,7 +319,7 @@ export class DrawingDialog {
       if (!target) return;
       await native.writeFile(target, bytes);
       this.lastSaved = target;
-      toast(t('Saved {name}', { name: app.files.basename(target) }), { type: 'ok' });
+      if (!native.web) toast(t('Saved {name}', { name: app.files.basename(target) }), { type: 'ok' });
     } catch (err) {
       toast(t('Could not save the drawing: {error}', { error: t(err.message) }), { type: 'error', ms: 5000 });
     }

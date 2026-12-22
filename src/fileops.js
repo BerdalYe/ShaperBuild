@@ -275,7 +275,7 @@ export class FileOps {
     }
     await this.native.writeFile(target, bytes);
     const planes = new Set(sketches.map((s) => JSON.stringify([s.plane.normal, s.plane.origin])));
-    toast(t('Exported {name}', { name: this.basename(target) }) + (planes.size > 1 ? ` — ${t('sketches on different planes are drawn on top of each other')}` : ''), { type: 'ok', ms: 3500 });
+    this.exported(target, planes.size > 1 ? t('sketches on different planes are drawn on top of each other') : '', { type: 'ok', ms: 3500 });
     return target;
   }
 
@@ -664,6 +664,12 @@ export class FileOps {
     return doc.bodies.filter((b) => b.visible !== false).map((b) => b.id);
   }
 
+  // (The web version says itself where the file went.)
+  exported(target, note = '', opts = { type: 'ok' }) {
+    const said = this.native.web ? '' : t('Exported {name}', { name: this.basename(target) });
+    if (said || note) toast([said, note].filter(Boolean).join(' — '), opts);
+  }
+
   async exportDialog(format, ids, { path = null } = {}) {
     const app = this.app;
     const bodyIds = this.exportIds(ids);
@@ -718,7 +724,7 @@ export class FileOps {
         await this.native.writeFile(target.replace(/[^\\/]+$/, mtl), writeMTL(mtlParts));
       }
       await this.native.writeFile(target, bytes);
-      toast(t('Exported {name}', { name: this.basename(target) }), { type: 'ok' });
+      this.exported(target);
       return target;
     } catch (err) {
       toast(t('Export failed: {error}', { error: t(err.message) }), { type: 'error', ms: 6000 });
@@ -741,7 +747,7 @@ export class FileOps {
       if (!target) return null;
     }
     await this.native.writeFile(target, bytes);
-    toast(t('Saved image {name}', { name: this.basename(target) }), { type: 'ok' });
+    if (!this.native.web) toast(t('Saved image {name}', { name: this.basename(target) }), { type: 'ok' });
     return target;
   }
 }
