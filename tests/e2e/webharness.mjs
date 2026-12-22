@@ -42,10 +42,10 @@ function browserPath() {
   return { channel: 'chrome' };
 }
 
-export async function openPage(url, size, { language = 'en', settings = {}, first = false } = {}) {
+export async function openPage(url, size, { language = 'en', settings = {}, first = false, device = {} } = {}) {
   const browser = await chromium.launch({ ...browserPath(), args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const [width, height] = SIZES[size];
-  const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 1, acceptDownloads: true });
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 1, acceptDownloads: true, ...device });
   if (!first) {
     await context.addInitScript(
       ([s]) => {

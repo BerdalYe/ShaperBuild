@@ -31,7 +31,11 @@ async function until(what, fn, seconds = 60) {
 }
 const shot = (name) => fs.writeFileSync(path.join(OUT, `android-${name}.png`), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1e8 }));
 const inFront = () => shell('dumpsys activity activities').match(/(?:topResumedActivity|mResumedActivity)[^\n]*/)?.[0].includes(APP) || false;
-const log = () => adb('logcat', '-d', '-s', 'ShaperBuild:V', 'chromium:V', 'AndroidRuntime:E');
+const log = () =>
+  adb('logcat', '-d', '-s', 'ShaperBuild:V', 'chromium:V', 'AndroidRuntime:E')
+    .split('\n')
+    .filter((l) => !/Import Map:/.test(l))
+    .join('\n');
 
 // The page inside the app, through Chrome's developer tools.
 let ws;

@@ -231,6 +231,12 @@ const runs = {
   },
 
   async tablet(step) {
+    step('an Android phone that says it has a mouse still gets the phone layout');
+    const P = await openPage(web.url, 'phone', { device: { isMobile: false, hasTouch: false, userAgent: 'Mozilla/5.0 (Linux; Android 14; Phone) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36' } });
+    assert.ok(await P.page.evaluate(() => matchMedia('(hover: hover)').matches));
+    assert.match(await P.page.locator('body').getAttribute('class'), /\btouch\b.*\bphone\b/);
+    await P.close();
+
     const T = await openPage(web.url, 'ipad');
     const { page, app, press, tap, drag, at } = T;
     await twoBodies(T);

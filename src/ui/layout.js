@@ -12,11 +12,16 @@ let state = { touch: false, phone: false };
 export const isTouch = () => state.touch;
 export const isPhone = () => state.phone;
 
+export const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+
+// Phones and tablets, by name: some Android devices tell web pages that they
+// have a mouse. Other computers: when a finger is all there is.
+const madeForFingers = () => /Android/.test(navigator.userAgent) || isIOS() || matchMedia('(hover: none) and (pointer: coarse)').matches;
+
 // `choice`: the layout setting ('auto' | 'mouse' | 'touch'). The desktop app
 // keeps its own layout unless touch is chosen.
 export function setupLayout(choice = 'auto') {
-  const fingers = matchMedia('(hover: none) and (pointer: coarse)').matches;
-  const touch = choice === 'touch' || (choice !== 'mouse' && fingers && !!window.native?.web);
+  const touch = choice === 'touch' || (choice !== 'mouse' && !!window.native?.web && madeForFingers());
   state = { touch, phone: false };
   setTouchWords(touch);
   document.body.classList.toggle('touch', touch);

@@ -11,6 +11,7 @@ import { createCloud } from '../core/cloud.js';
 import { jpegPDF } from '../core/pdf.js';
 import { modal, toast } from '../ui/overlays.js';
 import { h } from '../ui/dom.js';
+import { isIOS } from '../ui/layout.js';
 import { t } from '../core/i18n.js';
 import { database } from './database.js';
 
@@ -27,7 +28,6 @@ const safeName = (n) => String(n || '').replace(/[\\/:*?"<>|\s\x00-\x1f]+/g, ' '
 const designPath = (name) => `device:/${name}.${EXT}`;
 const onDevice = (p) => String(p).startsWith('device:/');
 
-export const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
 
 // The Android app's own functions (android/…/Bridge.java), in that app only.
 const android = globalThis.ShaperAndroid || null;
