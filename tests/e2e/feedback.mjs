@@ -191,12 +191,12 @@ try {
   step('very small or large widths are limited, and a double-click resets');
   await drag('.panel-resizer.left', -600);
   assert.equal(await width('#items'), 180);
+  // (They slide to their width.)
+  const becomes = (sel, px) => win.waitForFunction(([s, w]) => Math.round(document.querySelector(s).getBoundingClientRect().width) === w, [sel, px]);
   await win.locator('.panel-resizer.left').dblclick();
-  await win.waitForTimeout(450);
-  assert.equal(await width('#items'), 256);
+  await becomes('#items', 256);
   await win.locator('.panel-resizer.right').dblclick();
-  await win.waitForTimeout(250);
-  assert.equal(await width('#tools'), 236);
+  await becomes('#tools', 236);
 
   step('textured materials: wood grain on the body, its size can change');
   await A(() => window.__shaper.setVisualization(true));
