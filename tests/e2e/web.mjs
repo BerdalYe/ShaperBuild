@@ -84,6 +84,38 @@ try {
   await button('Delete');
   await page.waitForFunction(() => document.querySelectorAll('.recent-card[data-path]').length === 2);
 
+  step('designs can still be read and saved after the browser closed the storage');
+  const again = await page.evaluate(async () => {
+    const { database } = await import('./platform/database.js');
+    const open = indexedDB.open.bind(indexedDB);
+    const opened = [];
+    indexedDB.open = (...a) => {
+      const req = open(...a);
+      req.addEventListener('success', () => opened.push(req.result));
+      return req;
+    };
+    const db = await database('test');
+    const design = { path: 'device:/A.shaperbuild', bytes: new Uint8Array([1, 2, 3]), time: 5 };
+    opened.at(-1).close();
+    await db.put('files', design);
+    opened.at(-1).close();
+    const got = [await db.times(), [...(await db.get('files', design.path)).bytes]];
+    indexedDB.open = open;
+    opened.at(-1).close();
+    indexedDB.deleteDatabase('test');
+    return [...got, opened.length];
+  });
+  assert.deepEqual(again, [[['device:/A.shaperbuild', 5]], [1, 2, 3], 3]);
+
+  step('the licences can be read');
+  await app((a) => void a.dialogs.licences());
+  for (const name of await page.locator('.lic-row b').allTextContents()) {
+    await press(page.locator('.lic-row', { hasText: name }));
+    await page.waitForFunction(() => document.querySelector('.lic-row.on') && document.querySelector('.lic-text').textContent.length > 60);
+    if (!name.startsWith('fflate')) assert.match(await page.locator('.lic-text').textContent(), /licen[sc]e/i, name);
+  }
+  await button('Close');
+
   step('files come in through the file picker');
   const pick = async (what, files) => {
     const chooser = page.waitForEvent('filechooser');

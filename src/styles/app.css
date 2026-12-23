@@ -4262,6 +4262,11 @@ body.resizing-panel .items-panel {
   padding-right: 4px;
 }
 
+/* (They scroll. Without this they are squashed to fit.) */
+.drawing-modal .dd-side > * {
+  flex: none;
+}
+
 .dd-sublabel {
   font-size: 11px;
   color: var(--muted);

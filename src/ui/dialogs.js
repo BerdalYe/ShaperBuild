@@ -408,13 +408,18 @@ export class Dialogs {
         text.textContent = t('The licence is at the top of the file src/vendor/three-addons/libs/fflate.module.js.');
         return;
       }
-      const parts = await Promise.all(files.map((f) => fetch(`/${f}`).then((r) => (r.ok ? r.text() : '')).catch(() => '')));
+      // (The web version has no src folder: tools/build-web.mjs.)
+      const at = (f) => (window.native?.web ? f.replace('src/', './') : `/${f}`);
+      const parts = await Promise.all(files.map((f) => fetch(at(f)).then((r) => (r.ok ? r.text() : '')).catch(() => '')));
       text.textContent = parts.join('\n\n');
       text.scrollTop = 0;
     };
     for (const [name, licence, files, url] of list) {
-      const row = h('button.lic-row', h('b', { str: name }), h('span', { text: licence }));
-      row.addEventListener('click', () => show(files, row));
+      const row = h('button.lic-row', h('b', { str: t(name) }), h('span', { text: licence }));
+      row.addEventListener('click', async () => {
+        await show(files, row);
+        text.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); // (below the list on phones)
+      });
       row.title = url;
       listEl.append(row);
     }

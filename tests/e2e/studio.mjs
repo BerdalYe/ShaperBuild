@@ -242,6 +242,18 @@ try {
   assert.match(await win.locator('.modal-body').innerText(), /export it as STEP/);
   await win.locator('.modal .btn.primary').click();
 
+  step('Esc closes an open menu and nothing else');
+  await A(() => {
+    window.__shaper.dialogs.shortcuts();
+    window.__shaper.dialogs.exportMenu({ currentTarget: document.getElementById('btn-export') });
+  });
+  await win.waitForSelector('.menu');
+  await win.keyboard.press('Escape');
+  assert.equal(await win.locator('.menu').count(), 0);
+  assert.equal(await win.locator('.modal').count(), 1, 'the dialog under it stays');
+  await win.keyboard.press('Escape');
+  assert.equal(await win.locator('.modal').count(), 0);
+
   step('open-source licences and privacy');
   await A(() => {
     window.__shaper.dialogs.licences();
