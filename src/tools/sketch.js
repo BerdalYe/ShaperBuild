@@ -59,6 +59,16 @@ export class SketchTool extends Tool {
     }
   }
 
+  // Drawing with a finger (see view/touch.js): a drag that begins a shape
+  // puts its first point where the finger went down.
+  get drawer() {
+    return { begin: this.dragBegins && !this.pts.length, cancel: (began) => (began ? this.reset() : this.app.vp.overlay.clear('tool-rb')) };
+  }
+
+  get dragBegins() {
+    return true;
+  }
+
   // ---- plane handling ------------------------------------------------------
 
   planeUnder(e) {
@@ -774,6 +784,11 @@ export class EllipseTool extends SketchTool {
 // ---- Point -----------------------------------------------------------------
 
 export class PointTool extends SketchTool {
+  // One point, where the finger lets go.
+  get dragBegins() {
+    return false;
+  }
+
   preview() {}
 
   click(p) {

@@ -346,13 +346,19 @@ export class PrintDialog {
       go.disabled = !ready;
       go.addEventListener('click', () => this.openInSlicer());
       slicerBox.append(go, sel);
-    } else if (window.native) {
+    } else if (window.native?.openForPrint) {
       const go = h('button.btn', { html: `${icon('printer')}<span>${t('Open with default app')}</span>`, type: 'button', title: 'No slicer found. Install PrusaSlicer, Bambu Studio, OrcaSlicer or Cura to open files in it directly.' });
       go.disabled = !ready;
       go.addEventListener('click', () => {
         this.slicer = 'default';
         this.openInSlicer();
       });
+      slicerBox.append(go);
+    } else if (window.native?.shareFile) {
+      // Phones and tablets: hand the file to another app.
+      const go = h('button.btn', { html: `${icon('import')}<span>${t('Share…')}</span>`, type: 'button' });
+      go.disabled = !ready;
+      go.addEventListener('click', () => this.share());
       slicerBox.append(go);
     }
     const foot = h('div.pd-foot', slicerBox, h('span.pd-spacer'), cancel, save);
@@ -400,15 +406,28 @@ export class PrintDialog {
           const one = buildPrintFile([p], { format: o.format, place: o.place, bed: this.bed, binary: app.settings.stlBinary !== false, name: p.name });
           await native.writeFile(`${dir}${sep}${stem} - ${p.name.replace(/[\\/:*?"<>|]+/g, '_')}.${o.format}`, one);
         }
-        toast(t('Saved {n} {format} files', { n: parts.length, format: o.format.toUpperCase() }), { type: 'ok' });
+        if (!native.web) toast(t('Saved {n} {format} files', { n: parts.length, format: o.format.toUpperCase() }), { type: 'ok' });
       } else {
         await native.writeFile(target, this.fileBytes(parts));
-        toast(t('Saved {name} — open it in your slicer to print', { name: app.files.basename(target) }), { type: 'ok', ms: 3500 });
+        if (!native.web) toast(t('Saved {name} — open it in your slicer to print', { name: app.files.basename(target) }), { type: 'ok', ms: 3500 });
       }
       this.lastSaved = target;
       this.close?.('saved');
     } catch (err) {
       toast(t('Could not save: {error}', { error: t(err.message) }), { type: 'error', ms: 6000 });
+    }
+  }
+
+  // The file for another app on the phone or tablet.
+  async share() {
+    const parts = this.chosenParts();
+    if (!parts.length) return;
+    this.saveSettings();
+    const name = parts.length === 1 ? parts[0].name : this.app.files.name;
+    try {
+      await window.native.shareFile(`${name}.${this.opts.format}`, this.fileBytes(parts));
+    } catch (err) {
+      toast(t('Could not share it: {error}', { error: t(err.message) }), { type: 'error', ms: 5000 });
     }
   }
 

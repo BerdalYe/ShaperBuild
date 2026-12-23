@@ -38,6 +38,11 @@ export class Tool {
     return [];
   }
 
+  // How a finger draws with this tool; null: a drag turns the view.
+  get drawer() {
+    return null;
+  }
+
   setHint(html) {
     this.app.status.hint(html);
   }

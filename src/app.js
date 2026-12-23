@@ -16,6 +16,9 @@ import { HistoryEngine } from './history.js';
 import { FileOps } from './fileops.js';
 import { Dialogs } from './ui/dialogs.js';
 import { Home } from './ui/home.js';
+import { TouchBar } from './ui/touchbar.js';
+import { moreMenu } from './ui/moremenu.js';
+import { setupLayout, isTouch, isPhone } from './ui/layout.js';
 import { Account } from './ui/account.js';
 import { ConstraintLayer } from './ui/constraints.js';
 import { ViewControls, NavHelp } from './ui/viewcontrols.js';
@@ -25,7 +28,7 @@ import { PrintDialog } from './ui/printdialog.js';
 import { Updates } from './ui/updates.js';
 import { DrawingDialog } from './ui/drawingdialog.js';
 import { MaterialsPanel } from './ui/materials.js';
-import { toast, showMenu, hideTooltip, modal } from './ui/overlays.js';
+import { toast, showMenu, closeMenu, menuOpen, hideTooltip, modal } from './ui/overlays.js';
 import { icon } from './ui/icons.js';
 import { h, isTyping, modKey, translateStatic } from './ui/dom.js';
 import { BootScreen } from './ui/boot.js';
@@ -67,6 +70,7 @@ const DEFAULT_SETTINGS = {
   autoLookAt: false,
   autoUpdate: true,
   toolLabels: true,
+  layout: 'auto', // 'mouse' or 'touch' to choose it yourself
   // Keyboard shortcuts: a ready-made set plus the keys people changed.
   keymap: { preset: 'shaperbuild', keys: {} },
 };
@@ -82,8 +86,9 @@ export class App {
     this.section = { enabled: false };
     this.previewHidden = [];
 
-    document.body.className = `theme-${this.settings.theme}`;
+    this.showTheme();
     setLanguage(language());
+    setupLayout(this.settings.layout);
     translateStatic(document.getElementById('app'));
     this.kernel = new KernelClient();
     this.boot = new BootScreen(this.kernel);
@@ -129,6 +134,7 @@ export class App {
     this.kernel.on('busy', (b) => this.onKernelBusy(b));
     this.kernel.on('crash', () => this.onKernelCrash());
     this.setupChrome();
+    this.touchBar = new TouchBar(this);
     this.setupKeys();
     this.setupDrop();
     this.tools.activate('select');
@@ -180,6 +186,7 @@ export class App {
       body: h('div', { text: 'ShaperBuild has to start again. Your work is restored from the copy it keeps every minute.' }),
       buttons: [{ label: 'Start again', value: true, primary: true }],
     });
+    window.native?.reloading?.();
     location.reload();
   }
 
@@ -191,8 +198,10 @@ export class App {
   }
 
   // Reload the window, keeping the open design as it is.
-  async restartWindow() {
+  async restartWindow(before) {
     await this.files.autosave({ keep: true });
+    window.native?.reloading?.();
+    await before?.();
     location.reload();
   }
 
@@ -1103,6 +1112,18 @@ export class App {
     $('btn-undo').addEventListener('contextmenu', (e) => changes(this.doc.past, (n) => this.cmd.undo(n))(e));
     $('btn-redo').addEventListener('contextmenu', (e) => changes(this.doc.future, (n) => this.cmd.redo(n))(e));
     $('btn-settings').addEventListener('click', () => this.dialogs.settings());
+    // A browser has no menu bar, and small screens no room for every button.
+    $('btn-save').innerHTML = icon('save');
+    $('btn-more').innerHTML = icon('more');
+    $('btn-save').hidden = $('btn-more').hidden = !window.native?.web && !isTouch();
+    $('btn-save').addEventListener('click', () => this.files.save());
+    $('btn-more').addEventListener('click', (e) => moreMenu(this, e.currentTarget));
+    $('btn-ai').hidden = !window.native?.aiSettings && !!window.native?.web;
+    // The list slides over the view on touch screens: put away until asked for.
+    if (isTouch()) {
+      this.toggleItems(false);
+      $('viewport').addEventListener('pointerdown', () => isPhone() && this.toggleItems(false), true);
+    }
     $('btn-import').addEventListener('click', () => this.files.importDialog());
     $('btn-export').addEventListener('click', (e) => this.dialogs.exportMenu(e));
     $('doc-title').addEventListener('click', () => this.renameDesign());
@@ -1129,7 +1150,7 @@ export class App {
       gridBtn.classList.toggle('on', !!this.settings.gridLock);
     };
     this.vp.on('gridstep', showGrid);
-    this.vp.on('doubletap', () => this.onDoubleTap());
+    this.vp.on('doubletap', (e) => this.onDoubleTap(e));
     showGrid(this.vp.grid.step);
     gridBtn.addEventListener('click', () => {
       this.settings.gridLock = this.settings.gridLock ? null : this.vp.grid.step;
@@ -1160,13 +1181,13 @@ export class App {
       { label: 'Tutorials…', icon: 'learn', action: () => this.tutorial.library() },
       { label: 'How to move around', icon: 'mouse', action: inWorkspace(() => this.navHelp.toggle(true)) },
       { label: 'Find a tool', icon: 'search', kbd: `${m}K`, action: inWorkspace(() => this.toolsMenu.focusSearch()) },
-      { label: 'Keyboard shortcuts', icon: 'keyboard', kbd: `${m}/`, action: () => this.dialogs.shortcuts() },
+      !isTouch() && { label: 'Keyboard shortcuts', icon: 'keyboard', kbd: `${m}/`, action: () => this.dialogs.shortcuts() },
       { label: 'Getting started', icon: 'help', action: () => this.dialogs.gettingStarted() },
       '-',
       { label: 'Open-source licences', icon: 'file', action: () => this.dialogs.licences() },
       { label: 'Privacy', icon: 'eye', action: () => this.dialogs.privacy() },
       { label: 'About ShaperBuild', icon: 'logo', action: () => this.dialogs.about() },
-    ]);
+    ].filter(Boolean));
   }
 
   renameDesign() {
@@ -1254,6 +1275,15 @@ export class App {
       check(vp.hiddenEdges, 'Show hidden edges', (on) => this.setDisplay(vp.display || 'shaded', { hiddenEdges: on })),
       check(this.settings.showEdges, 'Show edges', () => this.onMenu('toggle-edges')),
       check(vp.xray, 'X-ray', () => this.toggleXray()),
+      ...(document.querySelector('[data-vc="grid"]').offsetParent
+        ? []
+        : [
+            check(this.settings.showGrid, 'Grid', () => this.toggleGrid()),
+            check(vp.rig.useOrtho, 'Orthographic view', () => this.toggleOrtho()),
+            '-',
+            { label: 'Section view', icon: 'section', action: () => this.toggleSection() },
+            { label: 'Isolate', icon: 'isolate', action: () => this.toggleIsolate() },
+          ]),
     ]);
     const mr = menu.getBoundingClientRect();
     menu.style.left = `${r.left - mr.width - 8}px`;
@@ -1361,6 +1391,12 @@ export class App {
     toast(this.settings.snap ? 'Snapping on' : 'Snapping off (hold Alt to skip snapping)', { ms: 1200 });
   }
 
+  // What a tap selects, as a menu (where there is no status bar).
+  filterMenu(anchor) {
+    const r = anchor.getBoundingClientRect();
+    showMenu(r.left, r.bottom + 6, SELECT_FILTERS.map(([k, label]) => ({ label, icon: this.settings.selectFilter === k ? 'radioOn' : 'radioOff', action: () => this.setSelectFilter(k) })));
+  }
+
   // What snapping uses: ticks that keep the menu open.
   snapMenu(anchor) {
     const r = anchor.getBoundingClientRect();
@@ -1386,7 +1422,8 @@ export class App {
       '-',
       row('hints', 'Show what it snaps to'),
     ]);
-    menu.style.top = `${r.top - menu.getBoundingClientRect().height - 6}px`;
+    // Above its button in the status bar.
+    if (r.top > innerHeight / 2) menu.style.top = `${r.top - menu.getBoundingClientRect().height - 6}px`;
   }
 
   toggleSection() {
@@ -1402,10 +1439,27 @@ export class App {
     this.items.setTab('history');
   }
 
-  toggleItems() {
-    const collapsed = document.getElementById('items').classList.toggle('collapsed');
+  toggleItems(show = document.getElementById('items').classList.contains('collapsed')) {
+    const collapsed = !show;
+    document.getElementById('items').classList.toggle('collapsed', collapsed);
     document.getElementById('btn-items').classList.toggle('on', !collapsed);
     setTimeout(() => this.vp.resize(), 200);
+  }
+
+  // The back button of an Android device: closes what is on top, puts the tool
+  // away, then goes to the home screen. False when there is nothing left.
+  back() {
+    const items = document.getElementById('items');
+    if (menuOpen()) closeMenu();
+    else if (document.getElementById('modal-root').childElementCount) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    else if (!this.home.el.hidden) return false;
+    else if (this.navHelp.open) this.navHelp.close();
+    else if (isPhone() && !items.classList.contains('collapsed')) this.toggleItems(false);
+    else if (this.touchBar.drawing) this.touchBar.key('Escape');
+    else if (!this.tools.isSelect) this.tools.cancel();
+    else if (this.visual) this.setVisualization(false);
+    else this.home.show();
+    return true;
   }
 
   toggleToolLabels() {
@@ -1415,10 +1469,17 @@ export class App {
     setTimeout(() => this.vp.resize(), 50);
   }
 
+  showTheme() {
+    const c = document.body.classList;
+    c.toggle('theme-dark', this.settings.theme !== 'light');
+    c.toggle('theme-light', this.settings.theme === 'light');
+    window.native?.setTheme?.(this.settings.theme);
+  }
+
   toggleTheme() {
     this.settings.theme = this.settings.theme === 'dark' ? 'light' : 'dark';
     this.saveSettings();
-    document.body.className = `theme-${this.settings.theme}`;
+    this.showTheme();
     this.vp.setTheme(this.settings.theme);
     this.refreshHighlights();
     this.items.render();
@@ -1634,11 +1695,11 @@ export class App {
   }
 
   // Look straight at the face under the pointer.
-  // Double tap (touch): look straight at the flat face under the finger.
-  onDoubleTap() {
-    const at = this.vp.pointer;
-    const hit = at && this.vp.hitsUnder(at.x, at.y)[0];
-    if (hit?.kind === 'face') this.lookAtPointer();
+  // Double tap (touch): what a double-click does, or show everything when it
+  // is beside the design.
+  onDoubleTap(e) {
+    const tool = this.tools.active;
+    if (tool?.pts?.length || this.vp.hitsUnder(e.x, e.y).length) tool?.onDblClick?.(e);
     else this.vp.fit(this.selectionBox());
   }
 

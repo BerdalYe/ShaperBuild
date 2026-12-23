@@ -18,6 +18,7 @@ export class ToolManager extends Emitter {
     vp.on('pointerup', route('onPointerUp'));
     vp.on('dblclick', route('onDblClick'));
     vp.on('pointerleave', () => this.app.selection.setHover(null));
+    vp.drawer = () => (this.app.ready ? this.active?.drawer : null);
     vp.on('contextmenu', (e) => {
       if (!this.active?.onContextMenu(e)) this.app.contextMenu(e);
     });

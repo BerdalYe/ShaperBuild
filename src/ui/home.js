@@ -51,7 +51,7 @@ export class Home {
     if (!res.length) {
       const up = h('button.btn', { html: `${icon('cloudUp')}<span>${escapeHtml(t('Save the open design to the cloud'))}</span>` });
       up.addEventListener('click', () => this.app.files.saveToCloud());
-      sec.append(h('div.home-empty.small', h('div.he-icon', { html: icon('cloud') }), h('div', { text: 'Designs you save to the cloud show up here, on every computer you sign in on.' }), this.app.doc.isEmpty ? null : up));
+      sec.append(h('div.home-empty.small', h('div.he-icon', { html: icon('cloud') }), h('div', { text: 'Designs you save to the cloud show up here, on every device you sign in on.' }), this.app.doc.isEmpty ? null : up));
       return;
     }
     const grid = h('div.recent-grid.cloud-grid');
@@ -97,7 +97,7 @@ export class Home {
   }
 
   async deleteCloud(p) {
-    const ok = await confirmDialog('Delete from the cloud?', t('{name} will be deleted from your cloud on every computer. This cannot be undone.', { name: p.name }), { ok: 'Delete', danger: true });
+    const ok = await confirmDialog('Delete from the cloud?', t('{name} will be deleted from your cloud on every device. This cannot be undone.', { name: p.name }), { ok: 'Delete', danger: true });
     if (!ok) return;
     const res = await this.app.account.api.remove(p.id);
     if (res?.error) toast(res.error, { type: 'error' });
@@ -109,9 +109,11 @@ export class Home {
     const app = this.app;
     if (!app.tools.isSelect) app.tools.cancel();
     const native = window.native;
+    const turn = (this.turn = {});
     const recent = (await native?.getRecent()) || [];
     const times = (await native?.fileTimes?.(recent).catch(() => null)) || {};
     const info = await native?.info().catch(() => null);
+    if (this.turn !== turn) return; // left, or shown again, in the meantime
     const thumbs = loadThumbs();
     clear(this.el);
 
@@ -145,7 +147,7 @@ export class Home {
       back.addEventListener('click', () => this.hide());
       main.append(back);
     }
-    main.append(h('div.home-head', h('h1', { text: 'Welcome to ShaperBuild' }), h('p', { text: 'Sketch, model and print — precise 3D design on your desktop' })));
+    main.append(h('div.home-head', h('h1', { text: 'Welcome to ShaperBuild' }), h('p', { text: 'Sketch, model and print — precise 3D design' })));
 
     // Continue learning: the next tutorial not finished yet.
     const next = app.tutorial.nextLesson;
@@ -196,7 +198,7 @@ export class Home {
         const card = h(
           `button.recent-card${missing ? '.missing' : ''}`,
           thumb,
-          h('div.meta', h('b', { str: name }), h('span.rc-when', { str: missing ? t('File not found') : when ? t('Changed {when}', { when: ago(when) }) : '' }), h('span.rc-path', { str: p, title: p })),
+          h('div.meta', h('b', { str: name }), h('span.rc-when', { str: missing ? t('File not found') : when ? t('Changed {when}', { when: ago(when) }) : '' }), window.native?.web ? h('span.rc-path', { text: 'On this device' }) : h('span.rc-path', { str: p, title: p })),
           more,
         );
         card.dataset.path = p;
@@ -291,10 +293,20 @@ export class Home {
       },
       { label: 'Duplicate', icon: 'duplicate', action: run(() => native.duplicateFile(p)) },
       { label: 'Versions…', icon: 'history', action: () => files.showVersions(p) },
-      { label: 'Show in folder', icon: 'folder', action: () => native.showInFolder(p) },
+      native.showInFolder ? { label: 'Show in folder', icon: 'folder', action: () => native.showInFolder(p) } : { label: 'Save a copy as a file…', icon: 'export', action: run(() => native.exportFile(p)) },
       '-',
-      { label: 'Remove from this list', icon: 'close', action: run(() => native.removeRecent(p)) },
-      {
+      native.removeRecent && { label: 'Remove from this list', icon: 'close', action: run(() => native.removeRecent(p)) },
+      native.deleteFile && {
+        label: 'Delete…',
+        icon: 'trash',
+        danger: true,
+        action: run(async () => {
+          if (files.path === p) throw new Error('Close this design before deleting it');
+          const ok = await confirmDialog('Delete this design?', t('"{name}" and its older versions will be deleted from this device. This cannot be undone.', { name }), { ok: 'Delete', danger: true });
+          if (ok) await native.deleteFile(p);
+        }),
+      },
+      native.trashFile && {
         label: 'Move to the bin…',
         icon: 'trash',
         danger: true,
@@ -304,10 +316,11 @@ export class Home {
           if (ok) await native.trashFile(p);
         }),
       },
-    ]);
+    ].filter(Boolean));
   }
 
   hide() {
+    this.turn = null;
     this.el.hidden = true;
     this.app.vp.resize();
     this.app.starter?.update();

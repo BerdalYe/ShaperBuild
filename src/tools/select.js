@@ -6,6 +6,7 @@ import { moveSketchPoint, translateEntity, sub, add } from '../core/geom2d.js';
 import { solveSketch, refsAt, entityPoints, measure, CONSTRAINT_INFO } from '../core/solver.js';
 import { planeFrame, to2D, rayPlane } from '../core/plane.js';
 import { sampleEntity } from '../core/geom2d.js';
+import { isTouch } from '../ui/layout.js';
 
 export const SELECT_KINDS = ['handle', 'spoint', 'curve', 'edge', 'region', 'face', 'body', 'plane', 'axis', 'image'];
 
@@ -80,7 +81,7 @@ export class SelectTool extends Tool {
     const g = this.drag;
     this.drag = null;
     if (g) {
-      if (g.kind === 'box') this.finishBox(d.x, d.y, e.x, e.y, e.shift || e.ctrl);
+      if (g.kind === 'box') this.finishBox(d.x, d.y, e.x, e.y, e.shift || e.ctrl || (isTouch() && this.app.settings.additiveSelect));
       else if (g.kind === 'point' || g.kind === 'curve') {
         this.app.constraints.preview = null;
         if (g.entities) {

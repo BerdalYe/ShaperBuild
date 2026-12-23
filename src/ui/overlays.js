@@ -2,6 +2,7 @@
 import { h, clear, escapeHtml } from './dom.js';
 import { icon } from './icons.js';
 import { t } from '../core/i18n.js';
+import { isTouch, isPhone } from './layout.js';
 
 // ---- toasts ----------------------------------------------------------------
 // `action`: { label, run } adds a button (e.g. to take a change back).
@@ -30,6 +31,7 @@ export function toast(message, { type = 'info', ms = 2600, action = null } = {})
 let tipEl = null;
 let tipTimer = 0;
 export function attachTooltip(el, content) {
+  if (isTouch()) return; // nothing to point with
   el.addEventListener('mouseenter', () => {
     clearTimeout(tipTimer);
     tipTimer = setTimeout(() => {
@@ -62,6 +64,7 @@ export function hideTooltip() {
 
 // ---- context menus ---------------------------------------------------------
 let openMenu = null;
+export const menuOpen = () => !!openMenu;
 export function closeMenu() {
   if (openMenu) openMenu.remove();
   openMenu = null;
@@ -148,7 +151,10 @@ export function modal({ title, body, buttons = [{ label: 'Close', primary: true 
     };
     document.addEventListener('keydown', onKey, true);
     root.append(backdrop);
-    setTimeout(() => m.querySelector('input, select')?.focus(), 30);
+    // (Touch: the keyboard would cover the dialog. Only when there is
+    // nothing else to do than type.)
+    const fields = m.querySelectorAll('input, select, textarea');
+    if (!isTouch() || (fields.length === 1 && fields[0].matches('[type=text], [type=email]'))) setTimeout(() => m.querySelector('input, select')?.focus(), 30);
   });
 }
 

@@ -3,6 +3,7 @@
 import { h, clear } from './dom.js';
 import { parseLength, parseAngle, parseNumber, formatLength, trimNumber } from '../core/units.js';
 import { localNumber } from '../core/i18n.js';
+import { numberKeyboard } from './layout.js';
 
 export class DimInput {
   constructor(container, app) {
@@ -43,7 +44,7 @@ export class DimInput {
   build() {
     clear(this.el);
     this.inputs = this.fields.map((f, i) => {
-      const inp = h('input.num-input', { type: 'text', spellcheck: false });
+      const inp = h('input.num-input', { type: 'text', spellcheck: false, ...numberKeyboard(this.app) });
       inp.dataset.key = f.key;
       const label = h('label', h('span', { text: f.label }), inp);
       inp.addEventListener('focus', () => {

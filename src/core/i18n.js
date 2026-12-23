@@ -6,6 +6,7 @@
 //   t('{n} bodies', { n: 3 })          -> '3 objekter'
 //   t('Fillet failed (radius too large)') -> patterns below
 import { NB, NB_PATTERNS } from '../i18n/nb.js';
+import { TOUCH_TEXT, touchWords } from '../i18n/touch.js';
 
 export const LANGUAGES = [
   { id: 'en', name: 'English' },
@@ -26,6 +27,12 @@ function initialLanguage() {
 }
 
 let lang = initialLanguage();
+let touch = false;
+
+// On touch screens, texts say "tap" instead of "click" (see i18n/touch.js).
+export function setTouchWords(on) {
+  touch = !!on;
+}
 
 export function language() {
   return lang;
@@ -51,6 +58,11 @@ function fill(s, vars) {
 // Translate `text` (English) into the current language.
 export function t(text, vars) {
   if (typeof text !== 'string' || !text) return text;
+  if (!touch) return translate(text, vars);
+  return touchWords(translate(Object.hasOwn(TOUCH_TEXT, text) ? TOUCH_TEXT[text] : text, vars), lang);
+}
+
+function translate(text, vars) {
   if (lang === 'en') return fill(text, vars);
   const dict = DICTS[lang];
   let out = dict[text];

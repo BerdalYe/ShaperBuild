@@ -5,6 +5,7 @@ import { COMMANDS, PRESETS, comboOf, showCombo } from '../core/keymap.js';
 import { TOOL_SECTIONS } from '../tools/registry.js';
 import { UNITS } from '../core/units.js';
 import { t, LANGUAGES, language } from '../core/i18n.js';
+import { isTouch } from './layout.js';
 
 export class Dialogs {
   constructor(app) {
@@ -129,7 +130,12 @@ export class Dialogs {
       h('h4', { text: 'General' }),
       row('Language', lang),
       row('Theme', select(s.theme, [['dark', 'Dark'], ['light', 'Light']], (v) => v !== s.theme && app.toggleTheme())),
-      check(s.autoUpdate !== false, 'Check for updates automatically and install them on restart', (v) => {
+      row('Layout', select(s.layout, [['auto', 'Automatic'], ['mouse', 'Mouse and keyboard'], ['touch', 'Touch (bigger buttons)']], (v) => {
+        s.layout = v;
+        app.saveSettings();
+        app.restartWindow();
+      })),
+      app.updates.available && check(s.autoUpdate !== false, native?.updateInstall ? 'Check for updates automatically and install them on restart' : 'Check for updates automatically', (v) => {
         s.autoUpdate = v;
         app.saveSettings();
         if (v) app.updates.start();
@@ -138,20 +144,25 @@ export class Dialogs {
       h('div', { style: { height: '8px' } }),
       row('Units for this design', select(app.units, Object.entries(UNITS).map(([k, u]) => [k, u.name]), (v) => app.cmd.setUnits(v))),
       folderRow,
-      row('AI assistant', h('button.btn', { text: 'AI settings…', onClick: () => app.aiChat.settings() })),
-      h('h4', { text: 'Navigation' }),
-      row(
-        'Scroll wheel / two-finger swipe',
-        select(s.scrollMode, [['auto', 'Automatic'], ['zoom', 'Zoom (mouse)'], ['orbit', 'Orbit (trackpad)']], (v) => {
-          s.scrollMode = v;
-          save();
-        }),
-      ),
-      h('div', { style: { fontSize: '12px', color: 'var(--muted)', margin: '-2px 0 6px 160px' }, text: 'Right-drag orbits, middle-drag or Shift+right-drag pans. Hold Space and drag to orbit with the left button. Pinch to zoom on a trackpad.' }),
+      native?.aiSettings && row('AI assistant', h('button.btn', { text: 'AI settings…', onClick: () => app.aiChat.settings() })),
+      ...(isTouch()
+        ? []
+        : [
+            h('h4', { text: 'Navigation' }),
+            row(
+              'Scroll wheel / two-finger swipe',
+              select(s.scrollMode, [['auto', 'Automatic'], ['zoom', 'Zoom (mouse)'], ['orbit', 'Orbit (trackpad)']], (v) => {
+                s.scrollMode = v;
+                save();
+              }),
+            ),
+            h('div', { style: { fontSize: '12px', color: 'var(--muted)', margin: '-2px 0 6px 160px' }, text: 'Right-drag orbits, middle-drag or Shift+right-drag pans. Hold Space and drag to orbit with the left button. Pinch to zoom on a trackpad.' }),
+          ]),
       h('h4', { text: 'Selection & drawing' }),
       check(s.additiveSelect, 'Clicking adds to the selection. Off: click replaces, Shift/Ctrl adds.', (v) => {
         s.additiveSelect = v;
         save();
+        app.touchBar.update();
       }),
       h('div', { style: { height: '8px' } }),
       check(s.snap, 'Snap to geometry and grid (hold Alt to skip)', (v) => {
@@ -164,7 +175,7 @@ export class Dialogs {
         'Select only',
         select(s.selectFilter, [['all', 'Select all items'], ['bodies', 'Bodies only'], ['faces', 'Faces only'], ['edges', 'Edges only']], (v) => app.setSelectFilter(v)),
       ),
-      row('Keyboard shortcuts', h('div', h('button.btn', { text: t('{name} — change…', { name: t(PRESETS[app.keymap.preset].name) }), onClick: () => this.keymapEditor() }))),
+      !isTouch() && row('Keyboard shortcuts', h('div', h('button.btn', { text: t('{name} — change…', { name: t(PRESETS[app.keymap.preset].name) }), onClick: () => this.keymapEditor() }))),
       h('h4', { text: 'Display' }),
       check(s.showGrid, 'Show grid', (v) => {
         s.showGrid = v;
@@ -356,8 +367,8 @@ export class Dialogs {
     const info = (await window.native?.info()) || { version: 'dev' };
     const body = h('div', {
       html: `<p><b>ShaperBuild ${info.version}</b></p>
-      <p>${t('A desktop 3D CAD app for sketching, solid modelling and STL work.')}</p>
-      <p>${t('Geometry by OpenCascade (via replicad-opencascadejs, LGPL-2.1) and Manifold (Apache-2.0). Rendering by three.js (MIT). Built with Electron.')}</p>
+      <p>${t('A 3D CAD app for sketching, solid modelling and STL work.')}</p>
+      <p>${t('Geometry by OpenCascade (via replicad-opencascadejs, LGPL-2.1) and Manifold (Apache-2.0). Rendering by three.js (MIT).')} ${window.native?.web ? '' : t('Built with Electron.')}</p>
       <p class="about-note">${t('Free and open-source software: you may share and change it under the GNU General Public License, version 3 or later. It comes with no warranty.')}</p>`,
     });
     const v = await modal({
@@ -366,9 +377,9 @@ export class Dialogs {
       buttons: [
         { label: 'Open-source licences', value: 'licences' },
         { label: 'Privacy', value: 'privacy' },
-        { label: 'Check for updates', value: 'check' },
+        this.app.updates.available && { label: 'Check for updates', value: 'check' },
         { label: 'Close', primary: true },
-      ],
+      ].filter(Boolean),
     });
     if (v === 'check') this.app.updates.check(true);
     if (v === 'licences') this.licences();
@@ -388,7 +399,7 @@ export class Dialogs {
       ['Electron 44.5.0 (with Chromium and Node.js)', 'MIT; Chromium and Node.js have their own licences (LICENSES.chromium.html next to the app)', ['src/licenses/electron.txt'], 'https://github.com/electron/electron'],
       ['electron-updater 6.8.9 and the packages it uses', 'MIT, ISC, BlueOak-1.0.0, 0BSD, Python-2.0', ['src/licenses/update-checker.txt'], 'https://github.com/electron-userland/electron-builder'],
       ['Anthropic TypeScript SDK 1.3.0 (AI assistant) and the packages it uses', 'Apache-2.0, MIT, Unlicense', ['src/licenses/ai-sdk.txt'], 'https://github.com/anthropics/anthropic-sdk-typescript'],
-    ];
+    ].filter(([name]) => !window.native?.web || !/^(Electron|electron-updater|Anthropic)/.test(name));
     const text = h('pre.lic-text', { str: '' });
     const listEl = h('div.lic-list');
     const show = async (files, row) => {

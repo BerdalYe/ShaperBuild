@@ -17,6 +17,11 @@ Contact: **berdalproductions@gmail.com**
   crash-recovery copies stay in the folders you choose and in the app's own
   data folder. Nothing is sent anywhere unless you save a design to the
   cloud.
+- **On your tablet or phone** (the Android app and the web version): the same
+  things are kept in the app's or the browser's own storage on the device.
+  They are gone when you delete the app or the browser's website data. The
+  Android app takes no part in Android's backups. Files you save or share go
+  where you send them.
 - **Account and cloud designs (only if you sign in):**
   - your email address, and your password in hashed (unreadable) form;
     ShaperBuild itself never stores your password;
@@ -24,7 +29,8 @@ Contact: **berdalproductions@gmail.com**
     a small picture of it and when it was changed.
 
   Only you can see your cloud designs. Your sign-in is kept encrypted on
-  your computer. With *Continue with Google*, Google tells the account
+  your computer; on a tablet or phone it is kept in the app's or the
+  browser's own storage, which other apps and websites cannot read. With *Continue with Google*, Google tells the account
   service your email address.
 
 **Why:** to give you the account and keep your cloud designs, which you ask
@@ -32,7 +38,7 @@ for by signing up (GDPR article 6(1)(b), performing a contract with you).
 
 **How long:** until you delete them. *Delete account* (in the account menu
 on the home screen) deletes your account and every cloud design straight
-away. Designs saved on your computer stay.
+away. Designs saved on your computer, tablet or phone stay.
 
 ## Services that handle the data
 
@@ -53,7 +59,11 @@ agreements use the EU's standard contractual clauses.
   version has been published. Like any web request, this lets GitHub see
   your computer's IP address. No design data or personal information is
   sent. You can turn this off in Settings (*Check for updates
-  automatically and install them on restart*).
+  automatically and install them on restart*). The Android app does the same.
+- **Web version:** it is loaded from the web address you open, and asks the
+  same address for newer versions. Whoever runs that server sees your IP
+  address, as with any website. On GitHub Pages that is GitHub, Inc. It uses
+  no cookies.
 - **AI assistant (only if you set it up):** what you type in the AI chat,
   a description of your design (its bodies, sketches and the results of each
   step) and, with Claude, pictures of the design are sent to the AI service

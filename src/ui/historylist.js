@@ -10,6 +10,7 @@ import { nudgeControls } from './numfield.js';
 import { linkedText } from '../core/variables.js';
 import { t, tn, localNumber } from '../core/i18n.js';
 import { stepBodies } from '../history.js';
+import { numberKeyboard } from './layout.js';
 
 const PRIMITIVE_ICONS = { box: 'box', cylinder: 'cylinder', sphere: 'sphere', cone: 'cone', torus: 'torus' };
 const BOOLEAN_ICONS = { union: 'union', subtract: 'subtract', intersect: 'intersect' };
@@ -330,7 +331,7 @@ export class HistoryList {
       return row;
     }
     const show = (v) => (p.type === 'length' ? formatLength(v, app.units, { suffix: false }) : localNumber(String(+(+v).toFixed(4))));
-    const inp = h('input.num-input', { type: 'text', spellcheck: false, value: expr || show(p.value) });
+    const inp = h('input.num-input', { type: 'text', spellcheck: false, value: expr || show(p.value), ...numberKeyboard(app) });
     inp.dataset.key = p.key;
     if (expr) {
       inp.classList.add('linked');

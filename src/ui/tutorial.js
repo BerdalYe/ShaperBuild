@@ -94,7 +94,7 @@ export class Tutorial {
 
   // Unfold the tools-menu section that holds a tool.
   openTool(id) {
-    document.querySelector(`#tools .tool-btn[data-tool="${id}"]`)?.closest('.tools-section')?.classList.remove('collapsed');
+    this.app.toolsMenu.reveal(id);
   }
 
   // A button in the bar at the bottom of the view (a step target).
