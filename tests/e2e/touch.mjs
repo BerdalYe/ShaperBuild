@@ -201,6 +201,11 @@ const runs = {
       return missing;
     });
     assert.deepEqual(tools, []);
+    const broken = await page.evaluate(() => {
+      document.querySelector('.tools-tab').click();
+      return [...document.querySelectorAll('.tool-btn .tb-label')].filter((l) => l.offsetParent && l.getBoundingClientRect().height > 20 && !l.textContent.includes(' ')).map((l) => l.textContent);
+    });
+    assert.deepEqual(broken, [], 'no word is broken in two');
     await press('#btn-more');
     const menu = await page.locator('.menu button').allInnerTexts();
     for (const want of ['Importer…', 'Eksporter…', '3D-utskrift…', 'Visualisering', 'Innstillinger']) assert.ok(menu.some((m) => m.includes(want)), `${want} in ${menu}`);
@@ -216,13 +221,24 @@ const runs = {
       about: (a) => void a.dialogs.about(),
       'getting started': (a) => void a.dialogs.gettingStarted(),
       tutorials: (a) => void a.tutorial.library(),
-      account: (a) => void a.account.open?.(),
+      account: (a) => void a.account.signInDialog({}),
     })) {
       await app(open);
       await T.wait(400);
       await T.idle();
       await layout(T, name);
       await T.shot(`small-${name}`);
+      // Without scrolling: the main button. And fields a finger can hit.
+      const seen = await page.evaluate(() => {
+        const modal = document.querySelector('.modal');
+        const main = [...modal.querySelectorAll('.btn.primary')].filter((b) => b.offsetParent).pop();
+        const r = main?.getBoundingClientRect();
+        return {
+          main: !main || main.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)),
+          thin: [...modal.querySelectorAll('input[type=text], select, textarea')].filter((f) => f.offsetParent && f.offsetHeight < 40).map((f) => f.className),
+        };
+      });
+      assert.deepEqual(seen, { main: true, thin: [] }, name);
       await app((a) => a.back());
       await T.wait(150);
     }

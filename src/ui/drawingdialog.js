@@ -255,7 +255,7 @@ export class DrawingDialog {
         [false, 'Landscape'],
         [true, 'Portrait'],
       ]),
-      h('label.dd-label', { text: 'Scale' }),
+      h('label.dd-label', { text: 'Drawing scale' }),
       scaleSel,
       h('label.dd-label', { text: 'View layout' }),
       seg('projection', [

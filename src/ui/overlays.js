@@ -68,6 +68,20 @@ export const menuOpen = () => !!openMenu;
 export function closeMenu() {
   if (openMenu) openMenu.remove();
   openMenu = null;
+  document.removeEventListener('pointerdown', menuAway, true);
+  window.removeEventListener('keydown', menuKey, true);
+}
+
+function menuAway(e) {
+  if (!openMenu?.contains(e.target)) closeMenu();
+}
+
+// Esc closes the menu and nothing else (not the dialog or tool under it).
+function menuKey(e) {
+  if (e.key !== 'Escape') return;
+  e.preventDefault();
+  e.stopPropagation();
+  closeMenu();
 }
 
 // items: [{ label, icon?, kbd?, action, danger?, raw? } | '-' | { custom: Element }]
@@ -98,14 +112,9 @@ export function showMenu(x, y, items) {
   menu.style.left = `${Math.min(x, window.innerWidth - r.width - 8)}px`;
   menu.style.top = `${Math.min(y, window.innerHeight - r.height - 8)}px`;
   openMenu = menu;
+  window.addEventListener('keydown', menuKey, true);
   setTimeout(() => {
-    const away = (e) => {
-      if (openMenu && !openMenu.contains(e.target)) {
-        closeMenu();
-        document.removeEventListener('pointerdown', away, true);
-      }
-    };
-    document.addEventListener('pointerdown', away, true);
+    if (openMenu === menu) document.addEventListener('pointerdown', menuAway, true);
   });
   return menu;
 }
