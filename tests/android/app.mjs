@@ -33,7 +33,7 @@ async function until(what, fn, seconds = 60) {
 const shot = (name) => fs.writeFileSync(path.join(OUT, `android-${name}.png`), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1e8 }));
 const inFront = () => shell('dumpsys activity activities').match(/(?:topResumedActivity|mResumedActivity)[^\n]*/)?.[0].includes(APP) || false;
 const log = () =>
-  adb('logcat', '-d', '-s', 'ShaperBuild:V', 'chromium:V', 'AndroidRuntime:E')
+  adb('logcat', '-d', '-s', 'ShaperBuild:V', 'chromium:V', 'ActivityManager:E', 'AndroidRuntime:E')
     .split('\n')
     .filter((l) => !/Import Map:/.test(l))
     .join('\n');
@@ -79,9 +79,21 @@ const start = async () => {
   await connect();
   await until('ShaperBuild in the app', () => page(() => !!window.__shaper?.ready), 90);
 };
+// The back button, once ShaperBuild has the screen: a "... isn't responding"
+// box of another app would get it instead.
+const back = async () => {
+  await until('ShaperBuild to have the screen', () => {
+    if (shell('dumpsys window').match(/mCurrentFocus=.*/)?.[0].includes(`${APP}/`)) return true;
+    shell('am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS');
+    return false;
+  });
+  shell('input keyevent 4');
+};
 
 try {
   step('it installs and starts');
+  // No such boxes; a frozen or crashed ShaperBuild is found in the log below.
+  shell('settings put global hide_error_dialogs 1');
   adb('install', '-r', path.resolve(process.argv[2]));
   adb('logcat', '-c');
   const starts = Number(process.env.STARTS || 5);
@@ -139,14 +151,14 @@ try {
     a.home.hide();
     a.tools.activate('measure');
   });
-  shell('input keyevent 4');
+  await back();
   await until('the tool to go away', () => page(() => window.__shaper.tools.isSelect));
   assert.ok(await page(() => window.__shaper.home.el.hidden));
-  shell('input keyevent 4');
+  await back();
   await until('the home screen', () => page(() => !window.__shaper.home.el.hidden));
   await sleep(800);
   shot('home');
-  shell('input keyevent 4');
+  await back();
   await until('the app to step aside', () => !inFront());
 
   step('the design is still there after the app was closed');
@@ -165,7 +177,7 @@ try {
 
   const problems = log()
     .split('\n')
-    .filter((l) => / E AndroidRuntime|the page stopped|Uncaught/.test(l));
+    .filter((l) => (/ E AndroidRuntime: Process: | E ActivityManager: ANR in /.test(l) && l.includes(APP)) || /the page stopped|Uncaught/.test(l));
   assert.deepEqual(problems, []);
   console.log('\nAndroid: all passed');
   process.exit(0);
